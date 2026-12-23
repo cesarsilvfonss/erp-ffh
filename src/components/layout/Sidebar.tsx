@@ -18,6 +18,7 @@ import {
   UserCog,
   Landmark,
   FileText,
+  FileSpreadsheet,
   Bot
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -31,6 +32,7 @@ const menuCategories = [
     title: "OPERATIVO",
     items: [
       { icon: Store, label: "Compras (Lotes)", href: "/operaciones/lotes", roles: ["ADMIN", "ADMINISTRATION", "WEIGHER"] },
+      { icon: FileSpreadsheet, label: "Carga Rápida (Excel)", href: "/operaciones/lotes/carga-rapida", roles: ["ADMIN", "ADMINISTRATION"] },
       { icon: Factory, label: "Faena", href: "/operaciones/faena", roles: ["ADMIN", "ADMINISTRATION", "WEIGHER"] },
       { icon: Beef, label: "Inventario", href: "/inventario", roles: ["ADMIN", "ADMINISTRATION"] },
       { icon: CircleDollarSign, label: "Ventas", href: "/operaciones/ventas", roles: ["ADMIN", "ADMINISTRATION"] },
@@ -129,7 +131,15 @@ export function Sidebar() {
             <div key={category.title} className="space-y-1">
               <h3 className="px-3 text-xs font-semibold text-zinc-500 tracking-wider mb-2">{category.title}</h3>
               {allowedItems.map((item) => {
-                const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+                const hasMoreSpecificMatch = allowedItems.some(
+                  (other) =>
+                    other.href !== item.href &&
+                    other.href.startsWith(item.href + "/") &&
+                    (pathname === other.href || pathname.startsWith(other.href + "/"))
+                );
+                const isActive =
+                  !hasMoreSpecificMatch &&
+                  (pathname === item.href || pathname.startsWith(item.href + "/"));
                 
                 return (
                   <Link key={item.href} href={item.href} className="block relative">

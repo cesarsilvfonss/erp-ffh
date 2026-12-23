@@ -1,10 +1,16 @@
 import { prisma } from "@/lib/prisma";
+import { authOptions } from "@/lib/auth";
+import { getServerSession } from "next-auth/next";
 import Link from "next/link";
-import { Plus, Search, Eye } from "lucide-react";
+import { Plus, Search, Eye, FileSpreadsheet } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function BatchesPage() {
+  const session = await getServerSession(authOptions);
+  const canQuickImport =
+    session?.user?.role === "ADMIN" || session?.user?.role === "ADMINISTRATION";
+
   const batches = await prisma.batch.findMany({
     include: { provider: true, slaughterhouse: true, details: true, slaughter: { include: { details: true } } },
     orderBy: { createdAt: "desc" },
@@ -21,18 +27,29 @@ export default async function BatchesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-zinc-100">Lotes de Ganado</h1>
           <p className="text-zinc-400 text-sm mt-1">Gestión de compras, romaneo y faena.</p>
         </div>
-        <Link 
-          href="/operaciones/lotes/nuevo"
-          className="bg-emerald-500 hover:bg-emerald-600 text-zinc-950 px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 shadow-lg shadow-emerald-500/20"
-        >
-          <Plus className="w-4 h-4" />
-          Nuevo Lote
-        </Link>
+        <div className="flex items-center gap-3">
+          {canQuickImport && (
+            <Link
+              href="/operaciones/lotes/carga-rapida"
+              className="bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-emerald-500/30 px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              Carga Rápida (Excel)
+            </Link>
+          )}
+          <Link 
+            href="/operaciones/lotes/nuevo"
+            className="bg-emerald-500 hover:bg-emerald-600 text-zinc-950 px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 shadow-lg shadow-emerald-500/20"
+          >
+            <Plus className="w-4 h-4" />
+            Nuevo Lote
+          </Link>
+        </div>
       </div>
 
       <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl overflow-hidden">
