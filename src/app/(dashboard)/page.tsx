@@ -96,6 +96,14 @@ export default async function DashboardPage() {
   });
   const payables = payablesRecords.reduce((acc, pay) => acc + (pay.amount - pay.paidAmount), 0);
 
+  const activeAdvancesRecords = await prisma.supplierAdvance.findMany({
+    where: { status: { not: 'COMPLETED' } }
+  });
+  const supplierAdvances = activeAdvancesRecords.reduce((acc, adv) => {
+    const rem = adv.amount - adv.appliedAmount - adv.refundedAmount;
+    return rem > 0.5 ? acc + rem : acc;
+  }, 0);
+
   // 4.1 Stock en Pie (Lotes cerrados sin faenar + remanente en pie de faenas parciales)
   const liveStockValue = await calculateLiveStockValue();
 
@@ -296,6 +304,7 @@ export default async function DashboardPage() {
       liveStockValue={liveStockValue}
       walletChecks={walletChecks}
       receivables={receivables}
+      supplierAdvances={supplierAdvances}
       payables={payables}
       retentionBalance={retentionBalance}
       previousCapital={previousCapital}

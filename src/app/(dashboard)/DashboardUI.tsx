@@ -14,6 +14,7 @@ export function DashboardUI({
   liveStockValue, 
   walletChecks,
   receivables,
+  supplierAdvances = 0,
   payables,
   retentionBalance = 0,
   previousCapital = 0,
@@ -34,6 +35,7 @@ export function DashboardUI({
   liveStockValue: number;
   walletChecks: number;
   receivables: number;
+  supplierAdvances?: number;
   payables: number;
   retentionBalance?: number;
   previousCapital?: number;
@@ -59,10 +61,11 @@ export function DashboardUI({
     { label: "Stock (En Pie)", value: formatCurrency(liveStockValue), icon: Beef, trend: "Lotes sin faenar", trendColor: "text-emerald-400", href: "/operaciones/lotes" },
     { label: "Cheques en Cartera", value: formatCurrency(walletChecks), icon: CircleDollarSign, trend: "Por depositar", trendColor: "text-emerald-400", href: "/operaciones/finanzas/cheques" },
     { label: "Cuentas por Cobrar", value: formatCurrency(receivables), icon: Users, trend: "Saldo a favor", trendColor: "text-emerald-400", href: "/operaciones/finanzas/cuentas-cobrar" },
+    { label: "Anticipos a Proveedores", value: formatCurrency(supplierAdvances), icon: ArrowUpRight, trend: "Crédito a aplicar", trendColor: "text-cyan-400", href: "/operaciones/finanzas/cuentas-pagar?tab=ADVANCES" },
     { label: "Cuentas por Pagar", value: formatCurrency(payables), icon: Users, trend: "Deudas", trendColor: "text-amber-400", href: "/operaciones/finanzas/cuentas-pagar" },
   ];
 
-  const currentTotalCapital = bankBalance + walletChecks + receivables + inventoryValue + liveStockValue - payables - retentionBalance;
+  const currentTotalCapital = bankBalance + walletChecks + receivables + supplierAdvances + inventoryValue + liveStockValue - payables - retentionBalance;
   const capitalVariation = currentTotalCapital - previousCapital;
   const growthPercentage = previousCapital > 0 ? (capitalVariation / previousCapital) * 100 : 0;
   
@@ -147,7 +150,7 @@ export function DashboardUI({
         </motion.div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7 gap-4">
         {metrics.map((metric, index) => (
           <Link key={metric.label} href={metric.href} className="block">
             <motion.div
@@ -199,6 +202,10 @@ export function DashboardUI({
                 <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
                   <span className="text-zinc-400 font-medium">Saldo de Clientes</span>
                   <span className="text-emerald-400 font-bold">{formatCurrency(receivables)}</span>
+                </div>
+                <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
+                  <span className="text-zinc-400 font-medium">Anticipos a Proveedores</span>
+                  <span className="text-emerald-400 font-bold">{formatCurrency(supplierAdvances)}</span>
                 </div>
                 <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
                   <span className="text-zinc-400 font-medium">Stock (Cámara)</span>

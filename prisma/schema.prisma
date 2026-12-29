@@ -33,9 +33,12 @@ model User {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  auditLogs       AuditLog[]
-  transactions    Transaction[]
-  monthlyClosures MonthlyClosure[]
+  auditLogs        AuditLog[]
+  transactions     Transaction[]
+  monthlyClosures  MonthlyClosure[]
+  createdAdvances  SupplierAdvance[]            @relation("CreatedAdvances")
+  appliedAdvances  SupplierAdvanceApplication[] @relation("AppliedAdvances")
+  refundedAdvances SupplierAdvanceRefund[]      @relation("RefundedAdvances")
 }
 
 model AuditLog {
@@ -84,6 +87,7 @@ model Provider {
   batchesAsSlaughterhouse Batch[]          @relation("BatchSlaughterhouse")
   expenses                Expense[]
   accountsPayable         AccountPayable[]
+  supplierAdvances        SupplierAdvance[]
   loans                   Loan[]
   shareholders            Shareholder[]
 }
@@ -371,10 +375,12 @@ model BankAccount {
   status         Boolean  @default(true)
   createdAt      DateTime @default(now())
 
-  transactions  Transaction[]
-  payments      Payment[]     // Pagos directos depositados en cuenta
-  depositedChecks Check[]    @relation("CheckDepositBank")
-  loans         Loan[]
+  transactions           Transaction[]
+  payments               Payment[]     // Pagos directos depositados en cuenta
+  depositedChecks        Check[]       @relation("CheckDepositBank")
+  loans                  Loan[]
+  supplierAdvances       SupplierAdvance[]
+  supplierAdvanceRefunds SupplierAdvanceRefund[]
 }
 
 enum AccountStatus {
@@ -477,7 +483,8 @@ model AccountPayable {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   
-  payments  PayablePayment[]
+  payments            PayablePayment[]
+  advanceApplications SupplierAdvanceApplication[]
 }
 
 model PayablePayment {
@@ -487,11 +494,78 @@ model PayablePayment {
   date              DateTime
   amount            Float
   
-  // Enlace directo a la transacción bancaria (que puede ser compartida por varios)
+  // Enlace directo a la transacción bancaria (que puede ser compartida por varios; nulo si se pagó con anticipo)
   transactionId     String?
   transaction       Transaction?   @relation(fields: [transactionId], references: [id])
+
+  advanceApplication SupplierAdvanceApplication?
   
   createdAt         DateTime       @default(now())
+}
+
+enum AdvanceStatus {
+  AVAILABLE
+  PARTIAL
+  COMPLETED
+}
+
+model SupplierAdvance {
+  id             String        @id @default(cuid())
+  providerId     String
+  provider       Provider      @relation(fields: [providerId], references: [id])
+  bankAccountId  String
+  bankAccount    BankAccount   @relation(fields: [bankAccountId], references: [id])
+  transactionId  String        @unique
+  transaction    Transaction   @relation("AdvanceDisbursementTx", fields: [transactionId], references: [id])
+  date           DateTime
+  method         PaymentMethod
+  amount         Float
+  appliedAmount  Float         @default(0)
+  refundedAmount Float         @default(0)
+  status         AdvanceStatus @default(AVAILABLE)
+  reference      String?
+  notes          String?
+  userId         String?
+  user           User?         @relation("CreatedAdvances", fields: [userId], references: [id])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  applications   SupplierAdvanceApplication[]
+  refunds        SupplierAdvanceRefund[]
+}
+
+model SupplierAdvanceApplication {
+  id               String          @id @default(cuid())
+  advanceId        String
+  advance          SupplierAdvance @relation(fields: [advanceId], references: [id])
+  accountPayableId String
+  accountPayable   AccountPayable  @relation(fields: [accountPayableId], references: [id])
+  payablePaymentId String          @unique
+  payablePayment   PayablePayment  @relation(fields: [payablePaymentId], references: [id])
+  date             DateTime
+  amount           Float
+  notes            String?
+  userId           String?
+  user             User?           @relation("AppliedAdvances", fields: [userId], references: [id])
+  createdAt        DateTime        @default(now())
+}
+
+model SupplierAdvanceRefund {
+  id            String          @id @default(cuid())
+  advanceId     String
+  advance       SupplierAdvance @relation(fields: [advanceId], references: [id])
+  bankAccountId String
+  bankAccount   BankAccount     @relation(fields: [bankAccountId], references: [id])
+  transactionId String          @unique
+  transaction   Transaction     @relation("AdvanceRefundTx", fields: [transactionId], references: [id])
+  date          DateTime
+  method        PaymentMethod
+  amount        Float
+  reference     String?
+  notes         String?
+  userId        String?
+  user          User?           @relation("RefundedAdvances", fields: [userId], references: [id])
+  createdAt     DateTime        @default(now())
 }
 
 model ExpenseCategory {
@@ -539,8 +613,10 @@ model Transaction {
 
   createdAt DateTime @default(now())
   
-  payment   Payment?
-  payablePayments PayablePayment[]
+  payment             Payment?
+  payablePayments     PayablePayment[]
+  advanceDisbursement SupplierAdvance?       @relation("AdvanceDisbursementTx")
+  advanceRefund       SupplierAdvanceRefund? @relation("AdvanceRefundTx")
 }
 
 model Loan {
@@ -571,11 +647,12 @@ model MonthlyClosure {
   closedBy        User?     @relation(fields: [closedById], references: [id])
   
   // Fotografía del Capital
-  bankBalance       Float
-  checksBalance     Float
-  clientBalance     Float
-  supplierBalance   Float
-  stockValue        Float
+  bankBalance             Float
+  checksBalance           Float
+  clientBalance           Float
+  supplierAdvancesBalance Float     @default(0)
+  supplierBalance         Float
+  stockValue              Float
   liveStockValue    Float     @default(0)
   totalCapital      Float     // Capital neto (ya descontada la participación del período y la retención)
   previousCapital   Float     @default(0)

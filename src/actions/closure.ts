@@ -97,6 +97,7 @@ export async function closePeriod(options?: { bankAccountId?: string | null }) {
           bankBalance: live.bankBalance - (paidNow ? dist.totalSalary : 0),
           checksBalance: live.checksBalance,
           clientBalance: live.clientBalance,
+          supplierAdvancesBalance: live.supplierAdvancesBalance,
           supplierBalance: live.supplierBalance + (paidNow ? 0 : dist.totalSalary),
           stockValue: live.stockValue,
           liveStockValue: live.liveStockValue,
@@ -326,6 +327,14 @@ export async function getLiveCapital() {
   const payables = await prisma.accountPayable.findMany({ where: { status: { not: "PAID" } } });
   const supplierBalance = payables.reduce((acc, p) => acc + (p.amount - p.paidAmount), 0);
 
+  const activeAdvances = await prisma.supplierAdvance.findMany({
+    where: { status: { not: "COMPLETED" } }
+  });
+  const supplierAdvancesBalance = activeAdvances.reduce((acc, adv) => {
+    const rem = adv.amount - adv.appliedAmount - adv.refundedAmount;
+    return rem > 0.5 ? acc + rem : acc;
+  }, 0);
+
   const inventoryLots = await prisma.inventoryLot.findMany({
     where: { currentStock: { gte: 0.2 } }
   });
@@ -336,12 +345,21 @@ export async function getLiveCapital() {
   // Retención de participantes (ej. YL): deuda de la empresa, no es capital
   const retentionBalance = await getTotalRetentionBalance();
 
-  const totalCapital = bankBalance + checksBalance + clientBalance + stockValue + liveStockValue - supplierBalance - retentionBalance;
+  const totalCapital =
+    bankBalance +
+    checksBalance +
+    clientBalance +
+    supplierAdvancesBalance +
+    stockValue +
+    liveStockValue -
+    supplierBalance -
+    retentionBalance;
 
   return {
     bankBalance,
     checksBalance,
     clientBalance,
+    supplierAdvancesBalance,
     supplierBalance,
     stockValue,
     liveStockValue,

@@ -25,6 +25,7 @@ export async function obtenerResumenGeneralYCapital() {
     walletChecksRecords,
     receivablesRecords,
     payablesRecords,
+    activeAdvancesRecords,
     liveStockValue,
     retentionBalance,
     distInputs,
@@ -50,6 +51,7 @@ export async function obtenerResumenGeneralYCapital() {
     prisma.check.findMany({ where: { status: "IN_PORTFOLIO" } }),
     prisma.accountReceivable.findMany({ where: { status: { not: "PAID" } } }),
     prisma.accountPayable.findMany({ where: { status: { not: "PAID" } } }),
+    prisma.supplierAdvance.findMany({ where: { status: { not: "COMPLETED" } } }),
     calculateLiveStockValue(),
     getTotalRetentionBalance(),
     loadDistributionInputs(),
@@ -88,9 +90,13 @@ export async function obtenerResumenGeneralYCapital() {
   const walletChecks = walletChecksRecords.reduce((acc, check) => acc + check.amount, 0);
   const receivables = receivablesRecords.reduce((acc, rec) => acc + (rec.amount - rec.paidAmount), 0);
   const payables = payablesRecords.reduce((acc, pay) => acc + (pay.amount - pay.paidAmount), 0);
+  const supplierAdvances = activeAdvancesRecords.reduce((acc, adv) => {
+    const rem = adv.amount - adv.appliedAmount - adv.refundedAmount;
+    return rem > 0.5 ? acc + rem : acc;
+  }, 0);
 
   const currentTotalCapital =
-    bankBalance + walletChecks + receivables + inventoryValue + liveStockValue - payables - retentionBalance;
+    bankBalance + walletChecks + receivables + supplierAdvances + inventoryValue + liveStockValue - payables - retentionBalance;
   const capitalVariation = currentTotalCapital - previousCapital;
   const growthPercentage = previousCapital > 0 ? (capitalVariation / previousCapital) * 100 : 0;
   const monthlyGrowth = (growthPercentage / daysOfPeriod) * 30;
@@ -112,6 +118,7 @@ export async function obtenerResumenGeneralYCapital() {
       chequesEnCartera: fmtGs(walletChecks),
       cantidadChequesEnCartera: walletChecksRecords.length,
       cuentasPorCobrarClientes: fmtGs(receivables),
+      anticiposAProveedoresAFavor: fmtGs(supplierAdvances),
       cuentasPorPagarProveedores: fmtGs(payables),
       retencionParticipantesDeuda: fmtGs(retentionBalance),
     },
@@ -455,10 +462,49 @@ export async function consultarCuentasPorPagar(args?: {
       cuentas: p.detalle.slice(0, 15),
     }));
 
+  const activeAdvances = await prisma.supplierAdvance.findMany({
+    where: {
+      status: { not: "COMPLETED" },
+      ...(search
+        ? {
+            provider: {
+              OR: [
+                { legalName: { contains: search, mode: "insensitive" } },
+                { tradeName: { contains: search, mode: "insensitive" } },
+                { ruc: { contains: search, mode: "insensitive" } },
+              ],
+            },
+          }
+        : {}),
+    },
+    include: { provider: true, bankAccount: true },
+    orderBy: { date: "desc" },
+  });
+
+  let totalAnticiposAFavor = 0;
+  const anticiposDetalle = activeAdvances
+    .map((a) => {
+      const rem = Math.max(0, a.amount - a.appliedAmount - a.refundedAmount);
+      if (rem <= 0.5) return null;
+      totalAnticiposAFavor += rem;
+      return {
+        proveedor: a.provider.legalName,
+        rucExacto: a.provider.ruc || "No registrado en el sistema",
+        fechaEntrega: formatDatePY(a.date),
+        bancoOrigen: a.bankAccount.bankName,
+        montoEntregado: fmtGs(a.amount),
+        saldoDisponibleAFavor: fmtGs(rem),
+        concepto: a.notes || "-",
+      };
+    })
+    .filter(Boolean);
+
   return {
     totalGeneralPorPagar: fmtGs(totalPorPagar),
     cantidadProveedores: proveedoresOrdenados.length,
     proveedores: proveedoresOrdenados,
+    totalAnticiposAFavorEmpresa: fmtGs(totalAnticiposAFavor),
+    anticiposDisponiblesAProveedores: anticiposDetalle,
   };
 }
 
@@ -981,6 +1027,7 @@ export async function consultarClientesYProveedores(args: {
         : {},
       include: {
         accountsPayable: { where: { status: { not: "PAID" } } },
+        supplierAdvances: { where: { status: { not: "COMPLETED" } } },
       },
       take: 25,
       orderBy: { legalName: "asc" },
@@ -988,6 +1035,10 @@ export async function consultarClientesYProveedores(args: {
 
     result.proveedores = providers.map((p) => {
       const saldoPagar = p.accountsPayable.reduce((acc, a) => acc + (a.amount - a.paidAmount), 0);
+      const saldoAnticipo = p.supplierAdvances.reduce((acc, a) => {
+        const rem = a.amount - a.appliedAmount - a.refundedAmount;
+        return rem > 0.5 ? acc + rem : acc;
+      }, 0);
       return {
         nombreRazonSocial: p.legalName,
         nombreComercial: p.tradeName || "No registrado en el sistema",
@@ -999,6 +1050,7 @@ export async function consultarClientesYProveedores(args: {
         notas: p.notes || "No registrado en el sistema",
         esFrigorificoMatadero: p.isSlaughterhouse ? "Sí" : "No",
         deudaPendienteConProveedor: fmtGs(saldoPagar),
+        anticipoAFavorDisponible: fmtGs(saldoAnticipo),
       };
     });
   }

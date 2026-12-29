@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { Search, Edit2, Trash2 } from "lucide-react";
+import { Search } from "lucide-react";
+import Link from "next/link";
 import { CreateProviderModal } from "@/components/providers/CreateProviderModal";
 import { ProviderActions } from "@/components/providers/ProviderActions";
 
@@ -7,6 +8,11 @@ export const dynamic = "force-dynamic";
 
 export default async function ProveedoresPage() {
   const proveedores = await prisma.provider.findMany({
+    include: {
+      supplierAdvances: {
+        where: { status: { not: "COMPLETED" } },
+      },
+    },
     orderBy: { createdAt: "desc" },
   });
 
@@ -44,16 +50,30 @@ export default async function ProveedoresPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800 text-zinc-300">
-              {proveedores.map((prov) => (
+              {proveedores.map((prov) => {
+                const advanceBalance = prov.supplierAdvances.reduce((acc, adv) => {
+                  const rem = adv.amount - adv.appliedAmount - adv.refundedAmount;
+                  return rem > 0.5 ? acc + rem : acc;
+                }, 0);
+
+                return (
                 <tr key={prov.id} className="hover:bg-zinc-800/50 transition-colors group">
                   <td className="px-6 py-4 font-mono text-zinc-400">{prov.ruc}</td>
                   <td className="px-6 py-4">
-                    <div className="font-medium text-zinc-100 flex items-center gap-2">
+                    <div className="font-medium text-zinc-100 flex flex-wrap items-center gap-2">
                       {prov.legalName}
                       {prov.isSlaughterhouse && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                           Frigorífico
                         </span>
+                      )}
+                      {advanceBalance > 0.5 && (
+                        <Link
+                          href="/operaciones/finanzas/cuentas-pagar?tab=ADVANCES"
+                          className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/20 transition-colors"
+                        >
+                          Anticipo a favor: ₲ {Math.round(advanceBalance).toLocaleString("es-PY")}
+                        </Link>
                       )}
                     </div>
                     {prov.tradeName && <div className="text-xs text-zinc-500">{prov.tradeName}</div>}
@@ -68,7 +88,8 @@ export default async function ProveedoresPage() {
                     <ProviderActions provider={prov} />
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {proveedores.length === 0 && (

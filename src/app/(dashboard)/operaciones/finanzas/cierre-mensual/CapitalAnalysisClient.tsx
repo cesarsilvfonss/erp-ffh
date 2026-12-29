@@ -189,6 +189,12 @@ export function CapitalAnalysisClient({
               </td>
             </tr>
             <tr className="hover:bg-zinc-800/20 transition-colors">
+              <td className="px-6 py-4 font-semibold text-zinc-300 uppercase">Anticipos a Proveedores</td>
+              <td className="px-6 py-4 text-right text-emerald-400 font-medium border-l border-zinc-800/50">
+                {(data.supplierAdvancesBalance || 0) > 0 ? formatCurrency(data.supplierAdvancesBalance) : "-"}
+              </td>
+            </tr>
+            <tr className="hover:bg-zinc-800/20 transition-colors">
               <td className="px-6 py-4 font-semibold text-zinc-300 uppercase">Saldo de Proveedores</td>
               <td className="px-6 py-4 text-right text-rose-400 font-medium border-l border-zinc-800/50">
                 - {formatCurrency(data.supplierBalance)}
