@@ -174,6 +174,38 @@ export function LotReportClient({ allBatches, reportData }: { allBatches: any[],
                   </div>
                 </div>
               )}
+
+              {reportData.slaughter.sessions?.length > 1 && (
+                <div className="mt-4 pt-4 border-t border-zinc-800/50">
+                  <p className="text-zinc-500 print:text-gray-700 text-xs uppercase mb-2">
+                    Jornadas de Faena ({reportData.slaughter.sessions.length})
+                  </p>
+                  <div className="space-y-1.5">
+                    {reportData.slaughter.sessions.map((s: any) => (
+                      <div key={s.id} className="flex justify-between items-center text-xs text-zinc-300 print:text-gray-800">
+                        <span>
+                          Faena #{s.index} ({new Date(s.date).toLocaleDateString("es-PY")})
+                          {s.isOpen ? " · En proceso" : s.isPartial ? " · Parcial" : " · Final"}
+                        </span>
+                        <span className="font-mono">
+                          {s.heads} cbz · {s.weight.toLocaleString("es-PY")} kg
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {reportData.slaughter.pendingHeads > 0 && reportData.slaughter.liveStockRemainingValue > 0 && (
+                <div className="mt-4 pt-3 border-t border-zinc-800/50 flex justify-between items-center text-sm">
+                  <span className="text-amber-400 print:text-black font-medium">
+                    Pendiente en Pie ({reportData.slaughter.pendingHeads} cbz)
+                  </span>
+                  <span className="font-bold text-amber-400 print:text-black">
+                    {formatCurrency(reportData.slaughter.liveStockRemainingValue)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 

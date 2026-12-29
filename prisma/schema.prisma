@@ -164,7 +164,7 @@ model Batch {
 
   details       BatchDetail[]
   closure       BatchClosure?
-  slaughter     Slaughter?
+  slaughters    Slaughter[]
   expenses      Expense[]
   inventoryLots InventoryLot[]
 }
@@ -216,17 +216,27 @@ model BatchClosurePrice {
   createdAt DateTime @default(now())
 }
 
+enum SlaughterStatus {
+  OPEN
+  CLOSED
+}
+
 model Slaughter {
-  id                String   @id @default(cuid())
-  batchId           String   @unique
-  batch             Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  date              DateTime
-  totalCarcassWeight Float    @default(0) // Kilos totales en gancho
-  performance       Float    @default(0) // Rendimiento %
+  id                 String          @id @default(cuid())
+  batchId            String
+  batch              Batch           @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  date               DateTime
+  status             SlaughterStatus @default(CLOSED) // Default CLOSED preserva las faenas históricas ya cerradas
+  isPartial          Boolean         @default(false)  // True cuando se cerró parcialmente dejando cabezas pendientes
+  totalCarcassWeight Float           @default(0) // Kilos totales en gancho
+  performance        Float           @default(0) // Rendimiento %
 
   createdAt DateTime @default(now())
 
-  details SlaughterDetail[]
+  details       SlaughterDetail[]
+  inventoryLots InventoryLot[]
+
+  @@index([batchId])
 }
 
 model SlaughterDetail {
@@ -246,11 +256,13 @@ model SlaughterDetail {
 // ========================================
 
 model InventoryLot {
-  id      String  @id @default(cuid())
-  itemId  String
-  item    Item    @relation(fields: [itemId], references: [id])
-  batchId String? // Puede ser null si es un ingreso manual inicial
-  batch   Batch?  @relation(fields: [batchId], references: [id])
+  id          String     @id @default(cuid())
+  itemId      String
+  item        Item       @relation(fields: [itemId], references: [id])
+  batchId     String? // Puede ser null si es un ingreso manual inicial
+  batch       Batch?     @relation(fields: [batchId], references: [id])
+  slaughterId String? // Referencia a la faena específica (permite distinguir faenas parciales del mismo lote)
+  slaughter   Slaughter? @relation(fields: [slaughterId], references: [id])
 
   initialStock Float
   currentStock Float
@@ -261,6 +273,8 @@ model InventoryLot {
 
   movements   InventoryMovement[]
   saleDetails SaleDetail[]
+
+  @@index([slaughterId])
 }
 
 enum MovementType {

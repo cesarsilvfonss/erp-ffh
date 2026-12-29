@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth/next";
 import Link from "next/link";
 import { Plus, Search, Eye, FileSpreadsheet } from "lucide-react";
+import { getBatchSlaughterProgress } from "@/lib/livestock";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,13 @@ export default async function BatchesPage() {
     session?.user?.role === "ADMIN" || session?.user?.role === "ADMINISTRATION";
 
   const batches = await prisma.batch.findMany({
-    include: { provider: true, slaughterhouse: true, details: true, slaughter: { include: { details: true } } },
+    include: {
+      provider: true,
+      slaughterhouse: true,
+      details: true,
+      slaughters: { include: { details: true }, orderBy: { createdAt: "asc" } },
+      inventoryLots: { select: { unitCost: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 
@@ -80,11 +87,14 @@ export default async function BatchesPage() {
             <tbody className="divide-y divide-zinc-800 text-zinc-300">
               {batches.map((batch) => {
                 const isHook = batch.isHookPurchase;
-                const linkHref = isHook && batch.slaughter ? `/operaciones/faena/${batch.slaughter.id}` : `/operaciones/lotes/${batch.id}`;
+                const firstSlaughter = batch.slaughters[0];
+                const linkHref = isHook && firstSlaughter ? `/operaciones/faena/${firstSlaughter.id}` : `/operaciones/lotes/${batch.id}`;
                 let totalHeads = batch.details.reduce((acc, d) => acc + d.quantity, 0);
-                if (isHook && batch.slaughter) {
-                  totalHeads = Math.ceil(batch.slaughter.details.length / 2);
+                if (isHook && batch.slaughters.length > 0) {
+                  const totalHookDetails = batch.slaughters.reduce((acc, s) => acc + s.details.length, 0);
+                  totalHeads = Math.ceil(totalHookDetails / 2);
                 }
+                const progress = !isHook && !batch.isLiveSale ? getBatchSlaughterProgress(batch) : null;
 
                 return (
                   <tr key={batch.id} className="hover:bg-zinc-800/50 transition-colors group">
@@ -108,7 +118,15 @@ export default async function BatchesPage() {
                         <span className="text-emerald-400 text-xs border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 rounded-full whitespace-nowrap">🌿 Compra en Finca</span>
                       )}
                     </td>
-                    <td className="px-6 py-4">{getStatusBadge(batch.status)}</td>
+                    <td className="px-6 py-4">
+                      {progress?.isPartiallySlaughtered && batch.status === "CLOSED" ? (
+                        <span className="px-2 py-1 bg-cyan-500/10 text-cyan-400 rounded-md text-xs font-medium border border-cyan-500/20 whitespace-nowrap">
+                          FAENA PARCIAL ({progress.closedSlaughteredHeads}/{progress.totalBoughtHeads})
+                        </span>
+                      ) : (
+                        getStatusBadge(batch.status)
+                      )}
+                    </td>
                     <td className="px-6 py-4 text-right">
                       <Link 
                         href={linkHref}

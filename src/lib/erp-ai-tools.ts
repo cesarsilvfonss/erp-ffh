@@ -3,6 +3,7 @@ import { getOpenPeriod } from "./closure";
 import { formatDatePY, startOfDayPY, endOfDayPY, todayPY, diffDaysYmd } from "./dates";
 import { getTotalRetentionBalance, loadDistributionInputs } from "./distribution";
 import { computeDistribution } from "./shareholders";
+import { calculateLiveStockValue, isSlaughterOpen } from "./livestock";
 
 const fmtGs = (n: number) => `Gs. ${Math.round(n || 0).toLocaleString("es-PY")}`;
 const fmtKg = (n: number) => `${Number(n || 0).toLocaleString("es-PY", { maximumFractionDigits: 2 })} kg`;
@@ -24,7 +25,7 @@ export async function obtenerResumenGeneralYCapital() {
     walletChecksRecords,
     receivablesRecords,
     payablesRecords,
-    liveStockClosures,
+    liveStockValue,
     retentionBalance,
     distInputs,
     periodBatches,
@@ -49,14 +50,7 @@ export async function obtenerResumenGeneralYCapital() {
     prisma.check.findMany({ where: { status: "IN_PORTFOLIO" } }),
     prisma.accountReceivable.findMany({ where: { status: { not: "PAID" } } }),
     prisma.accountPayable.findMany({ where: { status: { not: "PAID" } } }),
-    prisma.batchClosure.findMany({
-      where: {
-        batch: {
-          inventoryLots: { none: { unitCost: { gt: 0 } } },
-          isLiveSale: false,
-        },
-      },
-    }),
+    calculateLiveStockValue(),
     getTotalRetentionBalance(),
     loadDistributionInputs(),
     prisma.batch.findMany({
@@ -94,7 +88,6 @@ export async function obtenerResumenGeneralYCapital() {
   const walletChecks = walletChecksRecords.reduce((acc, check) => acc + check.amount, 0);
   const receivables = receivablesRecords.reduce((acc, rec) => acc + (rec.amount - rec.paidAmount), 0);
   const payables = payablesRecords.reduce((acc, pay) => acc + (pay.amount - pay.paidAmount), 0);
-  const liveStockValue = liveStockClosures.reduce((acc, c) => acc + c.totalValue, 0);
 
   const currentTotalCapital =
     bankBalance + walletChecks + receivables + inventoryValue + liveStockValue - payables - retentionBalance;
@@ -652,7 +645,10 @@ export async function consultarLotesYFaenas(args?: {
       slaughterhouse: true,
       details: { include: { item: true } },
       closure: { include: { prices: { include: { item: true } } } },
-      slaughter: { include: { details: { include: { item: true } } } },
+      slaughters: {
+        orderBy: { createdAt: "asc" },
+        include: { details: { include: { item: true } } },
+      },
       expenses: { include: { category: true } },
       inventoryLots: {
         include: {
@@ -726,17 +722,27 @@ export async function consultarLotesYFaenas(args?: {
               })),
             }
           : "No registrado en el sistema (lote aún abierto sin cierre de compra)",
-        faena: b.slaughter
-          ? {
-              fechaFaena: formatDatePY(b.slaughter.date),
-              totalKilosGancho: fmtKg(b.slaughter.totalCarcassWeight),
-              rendimientoPorcentaje: `${b.slaughter.performance.toFixed(2)}%`,
-              detalleProducido: b.slaughter.details.map((sd) => ({
-                producto: sd.item.name,
-                kilos: fmtKg(sd.weight),
-              })),
-            }
-          : "No registrado en el sistema (sin faena registrada)",
+        faena:
+          b.slaughters.length > 0
+            ? {
+                cantidadJornadasFaena: b.slaughters.length,
+                totalCabezasFaenadas: b.slaughters.reduce((acc, s) => acc + s.details.length * 0.5, 0),
+                totalKilosGancho: fmtKg(
+                  b.slaughters.reduce(
+                    (acc, s) => acc + s.details.reduce((ds, d) => ds + d.weight, 0),
+                    0
+                  )
+                ),
+                jornadas: b.slaughters.map((s, idx) => ({
+                  jornada: idx + 1,
+                  fechaFaena: formatDatePY(s.date),
+                  estado: isSlaughterOpen(s, b) ? "EN PROCESO" : s.isPartial ? "PARCIAL" : "FINAL",
+                  cabezasFaenadas: s.details.length * 0.5,
+                  kilosGancho: fmtKg(s.details.reduce((ds, d) => ds + d.weight, 0)),
+                  rendimientoPorcentaje: `${s.performance.toFixed(2)}%`,
+                })),
+              }
+            : "No registrado en el sistema (sin faena registrada)",
         rentabilidadYGastosDelLote: {
           costoCompraHacienda: b.closure
             ? fmtGs(costoCompra)
@@ -1053,17 +1059,16 @@ export async function consultarAccionistasYCierres() {
 // 12. RANKING DE PROVEEDORES (RENDIMIENTO EN FAENA) Y RENTABILIDAD
 // ============================================================================
 export async function consultarRankingProveedoresYRentabilidad() {
-  const rankingSlaughters = await prisma.slaughter.findMany({
-    where: { batch: { isHookPurchase: false } },
+  const rankingBatches = await prisma.batch.findMany({
+    where: { isHookPurchase: false, slaughters: { some: {} } },
     include: {
-      batch: {
-        include: {
-          provider: true,
-          details: { include: { item: true } },
-          closure: { include: { prices: { include: { item: true } } } },
-        },
-      },
+      provider: true,
       details: { include: { item: true } },
+      closure: { include: { prices: { include: { item: true } } } },
+      inventoryLots: { select: { unitCost: true } },
+      slaughters: {
+        include: { details: { include: { item: true } } },
+      },
     },
   });
 
@@ -1072,18 +1077,33 @@ export async function consultarRankingProveedoresYRentabilidad() {
     { name: string; globalLive: number; globalCarcass: number; lotes: number }
   > = {};
 
-  for (const s of rankingSlaughters) {
-    const pName = s.batch.provider?.legalName || "Desconocido";
+  for (const b of rankingBatches) {
+    const allDetails = b.slaughters.flatMap((s) => s.details);
+    if (allDetails.length === 0) continue;
+
+    const pName = b.provider?.legalName || "Desconocido";
     if (!providerStats[pName]) {
       providerStats[pName] = { name: pName, globalLive: 0, globalCarcass: 0, lotes: 0 };
     }
     providerStats[pName].lotes += 1;
 
-    const liveWt = s.batch.closure
-      ? s.batch.closure.prices.reduce((acc, p) => acc + p.liquidWeight, 0)
-      : s.batch.details.reduce((acc, d) => acc + d.netWeight, 0);
+    const fullLiveWt = b.closure
+      ? b.closure.prices.reduce((acc, p) => acc + p.liquidWeight, 0)
+      : b.details.reduce((acc, d) => acc + d.netWeight, 0);
 
-    const carcassWt = s.details.reduce((acc, d) => acc + d.weight, 0);
+    const boughtHeads = b.details.reduce((acc, d) => acc + d.quantity, 0);
+    const slaughteredHeads = allDetails.length * 0.5;
+    const hasOpen = b.slaughters.some((s) => isSlaughterOpen(s, b));
+    const hasFinal = b.slaughters.some((s) => !isSlaughterOpen(s, b) && !s.isPartial);
+    const isFinished = !hasOpen && hasFinal;
+
+    const liveWt = isFinished
+      ? fullLiveWt
+      : boughtHeads > 0
+        ? fullLiveWt * Math.min(1, slaughteredHeads / boughtHeads)
+        : fullLiveWt;
+
+    const carcassWt = allDetails.reduce((acc, d) => acc + d.weight, 0);
 
     providerStats[pName].globalLive += liveWt;
     providerStats[pName].globalCarcass += carcassWt;

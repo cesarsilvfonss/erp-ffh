@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { PackageSearch, TrendingUp } from "lucide-react";
 import { MermaForm } from "./MermaForm";
+import { getSlaughterSequence } from "@/lib/livestock";
 
 export const dynamic = "force-dynamic";
 
@@ -11,11 +12,18 @@ export default async function InventoryPage() {
     },
     include: {
       item: true,
+      slaughter: {
+        select: { id: true, date: true, isPartial: true, createdAt: true },
+      },
       batch: {
         include: {
-          provider: true
-        }
-      }
+          provider: true,
+          slaughters: {
+            select: { id: true, createdAt: true },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -96,7 +104,19 @@ export default async function InventoryPage() {
                     <div className="text-xs text-zinc-500">Cod: {lot.item.code}</div>
                   </td>
                   <td className="px-6 py-4 font-medium text-cyan-400">
-                    {lot.batch ? `Lote #${lot.batch.batchNumber.toString().padStart(4, '0')}` : 'Ingreso Manual'}
+                    {lot.batch ? (
+                      <div>
+                        <span>Lote #{lot.batch.batchNumber.toString().padStart(4, "0")}</span>
+                        {lot.slaughter && lot.batch.slaughters.length > 1 && (
+                          <span className="block text-[11px] text-zinc-400 font-normal">
+                            Faena #{getSlaughterSequence(lot.batch.slaughters, lot.slaughter.id).index} ·{" "}
+                            {new Date(lot.slaughter.date).toLocaleDateString()}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      "Ingreso Manual"
+                    )}
                   </td>
                   <td className="px-6 py-4 text-zinc-400">
                     {lot.batch?.provider?.legalName || '-'}

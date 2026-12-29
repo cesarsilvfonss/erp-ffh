@@ -8,6 +8,7 @@ import { getOpenPeriod, getLastClosure } from "@/lib/closure";
 import { todayPY, endOfDayPY, formatDatePY, dateFromInputPY, startOfDayPY } from "@/lib/dates";
 import { computeDistribution, capitalMismatch } from "@/lib/shareholders";
 import { loadDistributionInputs, getTotalRetentionBalance } from "@/lib/distribution";
+import { calculateLiveStockValue } from "@/lib/livestock";
 
 const SALARY_CATEGORY = "SUELDOS Y BONIFICACIONES";
 
@@ -330,15 +331,7 @@ export async function getLiveCapital() {
   });
   const stockValue = inventoryLots.reduce((acc, lot) => acc + (lot.currentStock * lot.unitCost), 0);
 
-  const liveStockClosures = await prisma.batchClosure.findMany({
-    where: {
-      batch: {
-        inventoryLots: { none: { unitCost: { gt: 0 } } }, // sin carne valorizada en cámara (las menudencias tienen costo 0)
-        isLiveSale: false
-      }
-    }
-  });
-  const liveStockValue = liveStockClosures.reduce((acc, closure) => acc + closure.totalValue, 0);
+  const liveStockValue = await calculateLiveStockValue();
 
   // Retención de participantes (ej. YL): deuda de la empresa, no es capital
   const retentionBalance = await getTotalRetentionBalance();

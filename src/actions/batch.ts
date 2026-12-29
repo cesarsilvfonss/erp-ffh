@@ -204,7 +204,7 @@ export async function reopenBatch(batchId: string) {
       where: { id: batchId },
       include: {
         closure: true,
-        slaughter: true,
+        slaughters: true,
         inventoryLots: {
           include: {
             saleDetails: true,
@@ -224,7 +224,7 @@ export async function reopenBatch(batchId: string) {
 
     await checkPeriodClosure(new Date(batch.date));
 
-    if (batch.slaughter) {
+    if (batch.slaughters.length > 0) {
       throw new Error("No se puede reabrir la compra porque el lote ya tiene una faena iniciada o registrada.");
     }
 

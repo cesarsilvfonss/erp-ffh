@@ -7,7 +7,11 @@ import { createSale } from "@/actions/sales";
 import { Plus, Save, Trash2, Users } from "lucide-react";
 import { Client, Item, InventoryLot, Batch } from "@prisma/client";
 
-type InventoryLotWithRelations = InventoryLot & { item: Item, batch: Batch | null };
+type InventoryLotWithRelations = InventoryLot & {
+  item: Item;
+  slaughter?: { id: string; date: Date; createdAt: Date } | null;
+  batch: (Batch & { slaughters?: { id: string; createdAt: Date }[] }) | null;
+};
 
 export function NewSaleForm({ 
   clients, 
@@ -218,11 +222,20 @@ export function NewSaleForm({
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500/50"
                   >
                     <option value="">Seleccione un lote...</option>
-                    {lotsForItem.map(lot => (
-                      <option key={lot.id} value={lot.id}>
-                        {lot.batch ? `Lote #${lot.batch.batchNumber.toString().padStart(4, '0')}` : 'Manual'} - {lot.currentStock.toLocaleString()} {lot.item.unit} disp.
-                      </option>
-                    ))}
+                    {lotsForItem.map(lot => {
+                      const batchSlaughters = lot.batch?.slaughters || [];
+                      let faenaTag = "";
+                      if (lot.slaughter && batchSlaughters.length > 1) {
+                        const idx = batchSlaughters.findIndex(s => s.id === lot.slaughter!.id);
+                        const num = idx >= 0 ? idx + 1 : 1;
+                        faenaTag = ` (Faena #${num} - ${new Date(lot.slaughter.date).toLocaleDateString()})`;
+                      }
+                      return (
+                        <option key={lot.id} value={lot.id}>
+                          {lot.batch ? `Lote #${lot.batch.batchNumber.toString().padStart(4, '0')}${faenaTag}` : 'Manual'} - {lot.currentStock.toLocaleString()} {lot.item.unit} disp.
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
                 

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { LotReportClient } from "./LotReportClient";
+import { computeBatchLiveStockValue, getBatchSlaughterProgress, isSlaughterOpen } from "@/lib/livestock";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,10 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
         },
         details: { include: { item: true } },
         expenses: { include: { category: true } },
-        slaughter: { include: { details: { include: { item: true } } } },
+        slaughters: {
+          orderBy: { createdAt: "asc" },
+          include: { details: { include: { item: true } } }
+        },
         inventoryLots: {
           include: {
             item: true,
@@ -69,13 +73,23 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
         purchaseWeight = batch.details.reduce((acc: number, d: any) => acc + d.netWeight, 0);
       }
       
-      // 3. Faena y Rendimiento
-      let slaughterWeight = 0;
+      // 3. Faena y Rendimiento (soportando faenas parciales acumuladas)
+      const allSlaughterDetails = batch.slaughters.flatMap((s) => s.details);
+      const progress = getBatchSlaughterProgress(batch);
+      const liveStockRemainingValue = computeBatchLiveStockValue(batch);
+
+      let slaughterWeight = batch.slaughters.reduce((acc, s) => acc + s.totalCarcassWeight, 0);
       let performance = 0;
-      if (batch.slaughter) {
-        slaughterWeight = batch.slaughter.totalCarcassWeight;
-        performance = batch.slaughter.performance;
-      }
+
+      const slaughterSessions = batch.slaughters.map((s, idx) => ({
+        id: s.id,
+        index: idx + 1,
+        date: s.date,
+        heads: s.details.length * 0.5,
+        weight: s.details.reduce((acc, d) => acc + d.weight, 0),
+        isPartial: s.isPartial,
+        isOpen: isSlaughterOpen(s, batch),
+      }));
 
       const purchaseBreakdown: any[] = [];
       if (batch.closure) {
@@ -104,23 +118,35 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
         });
       }
 
+      const boughtHeadsByName: Record<string, number> = {};
+      batch.details.forEach((d: any) => {
+        boughtHeadsByName[d.item.name] = (boughtHeadsByName[d.item.name] || 0) + d.quantity;
+      });
+
       const slaughterBreakdown: any[] = [];
-      if (batch.slaughter) {
-        const groups: Record<string, any> = {};
-        batch.slaughter.details.forEach((d: any) => {
+      if (allSlaughterDetails.length > 0) {
+        const groups: Record<string, { weight: number; heads: number }> = {};
+        allSlaughterDetails.forEach((d: any) => {
           const name = d.item.name;
-          if (!groups[name]) groups[name] = { weight: 0 };
+          if (!groups[name]) groups[name] = { weight: 0, heads: 0 };
           groups[name].weight += d.weight;
+          groups[name].heads += 0.5;
         });
         Object.entries(groups).forEach(([name, data]) => {
           const purchaseCat = purchaseBreakdown.find(p => p.itemName === name);
-          const liveWeight = purchaseCat ? purchaseCat.weight : 0;
+          const fullLiveWeight = purchaseCat ? purchaseCat.weight : 0;
+          const bHeads = boughtHeadsByName[name] || 0;
+          const effectiveLiveWeight =
+            progress.isComplete || bHeads <= 0
+              ? fullLiveWeight
+              : fullLiveWeight * Math.min(1, data.heads / bHeads);
           let rend = 0;
-          if (liveWeight > 0) rend = (data.weight / liveWeight) * 100;
+          if (effectiveLiveWeight > 0) rend = (data.weight / effectiveLiveWeight) * 100;
           if (batch.isHookPurchase) rend = 100;
 
           slaughterBreakdown.push({
             itemName: name,
+            heads: data.heads,
             weight: data.weight,
             rendimiento: rend
           });
@@ -129,7 +155,11 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
       
       const calculatedSlaughterWeight = slaughterBreakdown.reduce((acc, c) => acc + c.weight, 0);
       slaughterWeight = calculatedSlaughterWeight > 0 ? calculatedSlaughterWeight : slaughterWeight;
-      performance = purchaseWeight > 0 ? (slaughterWeight / purchaseWeight) * 100 : 0;
+      const effectiveTotalLiveWeight =
+        progress.isComplete || purchaseQuantity <= 0
+          ? purchaseWeight
+          : purchaseWeight * Math.min(1, progress.totalSlaughteredHeads / purchaseQuantity);
+      performance = effectiveTotalLiveWeight > 0 ? (slaughterWeight / effectiveTotalLiveWeight) * 100 : 0;
 
       // 4. Ventas y Mermas desde Inventario
       let totalKgSold = 0;
@@ -208,7 +238,11 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
         slaughter: {
           weight: slaughterWeight,
           performance: performance,
-          breakdown: slaughterBreakdown
+          breakdown: slaughterBreakdown,
+          sessions: slaughterSessions,
+          slaughteredHeads: progress.totalSlaughteredHeads,
+          pendingHeads: progress.pendingHeads,
+          liveStockRemainingValue,
         },
         inventory: {
           stockKg: totalStockKg,

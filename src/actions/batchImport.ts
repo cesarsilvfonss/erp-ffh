@@ -352,6 +352,8 @@ export async function confirmBatchExcelImportAction(
             data: {
               batchId: batch.id,
               date: slaughterDate,
+              status: "CLOSED",
+              isPartial: false,
               totalCarcassWeight: pv.slaughter.totalCarcassWeight,
               performance: pv.slaughter.overallYieldPercent,
             },
@@ -391,6 +393,7 @@ export async function confirmBatchExcelImportAction(
             const invLot = await tx.inventoryLot.create({
               data: {
                 batchId: batch.id,
+                slaughterId: slaughter.id,
                 itemId: st.itemId,
                 initialStock: st.initialStock,
                 currentStock: st.initialStock,

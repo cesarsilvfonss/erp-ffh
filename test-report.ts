@@ -16,7 +16,7 @@ async function run() {
         closure: true,
         details: { include: { item: true } },
         expenses: { include: { category: true } },
-        slaughter: { include: { details: { include: { item: true } } } },
+        slaughters: { include: { details: { include: { item: true } } } },
         inventoryLots: {
           include: {
             item: true,
@@ -45,9 +45,9 @@ async function run() {
       
       let slaughterWeight = 0;
       let performance = 0;
-      if (batch.slaughter) {
-        slaughterWeight = batch.slaughter.totalCarcassWeight;
-        performance = batch.slaughter.performance;
+      if (batch.slaughters.length > 0) {
+        slaughterWeight = batch.slaughters.reduce((acc, s) => acc + s.totalCarcassWeight, 0);
+        performance = purchaseWeight > 0 ? (slaughterWeight / purchaseWeight) * 100 : 0;
       }
 
       let totalKgSold = 0;

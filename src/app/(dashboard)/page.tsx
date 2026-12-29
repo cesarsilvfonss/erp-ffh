@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getOpenPeriod } from "@/lib/closure";
 import { todayPY } from "@/lib/dates";
 import { getTotalRetentionBalance } from "@/lib/distribution";
+import { calculateLiveStockValue, isSlaughterOpen } from "@/lib/livestock";
 
 export const dynamic = "force-dynamic";
 
@@ -95,37 +96,27 @@ export default async function DashboardPage() {
   });
   const payables = payablesRecords.reduce((acc, pay) => acc + (pay.amount - pay.paidAmount), 0);
 
-  // 4.1 Stock en Pie (Lotes cerrados sin faenar y no vendidos en pie)
-  const liveStockClosures = await prisma.batchClosure.findMany({
-    where: {
-      batch: {
-        inventoryLots: { none: { unitCost: { gt: 0 } } }, // sin carne valorizada en cámara (las menudencias tienen costo 0)
-        isLiveSale: false
-      }
-    }
-  });
-  const liveStockValue = liveStockClosures.reduce((acc, closure) => acc + closure.totalValue, 0);
+  // 4.1 Stock en Pie (Lotes cerrados sin faenar + remanente en pie de faenas parciales)
+  const liveStockValue = await calculateLiveStockValue();
 
   // 4.2 Retención de participantes (ej. YL): deuda, no es capital
   const retentionBalance = await getTotalRetentionBalance();
 
-  // 6. Ranking de Rendimiento por Proveedor
-  const rankingSlaughters = await prisma.slaughter.findMany({
+  // 6. Ranking de Rendimiento por Proveedor (agrupado por Lote para no duplicar peso vivo en faenas parciales)
+  const rankingBatches = await prisma.batch.findMany({
     where: {
-      batch: {
-        isHookPurchase: false
-      }
+      isHookPurchase: false,
+      slaughters: { some: {} }
     },
     include: {
-      batch: {
+      provider: true,
+      details: { include: { item: true } },
+      closure: { include: { prices: { include: { item: true } } } },
+      inventoryLots: { select: { unitCost: true } },
+      slaughters: {
         include: {
-          provider: true,
-          details: { include: { item: true } },
-          closure: { include: { prices: { include: { item: true } } } }
+          details: { include: { item: true } }
         }
-      },
-      details: {
-        include: { item: true }
       }
     }
   });
@@ -139,39 +130,69 @@ export default async function DashboardPage() {
   }> = {};
   const allCategories = new Set<string>();
 
-  rankingSlaughters.forEach(s => {
-    const pName = s.batch.provider?.legalName || "Desconocido";
-    const date = s.batch.date;
-    const batchNumber = s.batch.batchNumber;
+  rankingBatches.forEach(batch => {
+    const allSlaughterDetails = batch.slaughters.flatMap(s => s.details);
+    if (allSlaughterDetails.length === 0) return;
+
+    const pName = batch.provider?.legalName || "Desconocido";
+    const date = batch.date;
+    const batchNumber = batch.batchNumber;
 
     if (!providerStats[pName]) {
       providerStats[pName] = { name: pName, globalLive: 0, globalCarcass: 0, categories: {} };
     }
     const pStats = providerStats[pName];
 
-    const liveWeightByCat: Record<string, number> = {};
-    if (s.batch.closure) {
-      s.batch.closure.prices.forEach((p: any) => {
-        liveWeightByCat[p.item.name] = (liveWeightByCat[p.item.name] || 0) + p.liquidWeight;
+    const boughtHeadsByCat: Record<string, number> = {};
+    batch.details.forEach((d: any) => {
+      boughtHeadsByCat[d.item.name] = (boughtHeadsByCat[d.item.name] || 0) + d.quantity;
+    });
+
+    const fullLiveWeightByCat: Record<string, number> = {};
+    if (batch.closure) {
+      batch.closure.prices.forEach((p: any) => {
+        fullLiveWeightByCat[p.item.name] = (fullLiveWeightByCat[p.item.name] || 0) + p.liquidWeight;
       });
     } else {
-      s.batch.details.forEach((d: any) => {
-        liveWeightByCat[d.item.name] = (liveWeightByCat[d.item.name] || 0) + d.netWeight;
+      batch.details.forEach((d: any) => {
+        fullLiveWeightByCat[d.item.name] = (fullLiveWeightByCat[d.item.name] || 0) + d.netWeight;
       });
     }
 
     const carcassWeightByCat: Record<string, number> = {};
-    s.details.forEach((d: any) => {
+    const slaughteredHeadsByCat: Record<string, number> = {};
+    allSlaughterDetails.forEach((d: any) => {
       carcassWeightByCat[d.item.name] = (carcassWeightByCat[d.item.name] || 0) + d.weight;
-      
-      // Update provider global stats
+      slaughteredHeadsByCat[d.item.name] = (slaughteredHeadsByCat[d.item.name] || 0) + 0.5;
+
       pStats.globalCarcass += d.weight;
       allCategories.add(d.item.name);
       if (!pStats.categories[d.item.name]) pStats.categories[d.item.name] = { live: 0, carcass: 0 };
       pStats.categories[d.item.name].carcass += d.weight;
     });
 
-    Object.entries(liveWeightByCat).forEach(([catName, liveWt]) => {
+    // Determinar si el lote tiene faena finalizada o sigue en faena parcial
+    const hasOpen = batch.slaughters.some(s => isSlaughterOpen(s, batch));
+    const hasFinal = batch.slaughters.some(s => !isSlaughterOpen(s, batch) && !s.isPartial);
+    const isBatchFinished = !hasOpen && hasFinal;
+
+    const effectiveLiveWeightByCat: Record<string, number> = {};
+    Object.entries(fullLiveWeightByCat).forEach(([catName, fullLiveWt]) => {
+      const sHeads = slaughteredHeadsByCat[catName] || 0;
+      const bHeads = boughtHeadsByCat[catName] || 0;
+
+      // Si el lote aún es parcial, usar el peso vivo proporcional a las cabezas ya faenadas
+      const liveWt = isBatchFinished
+        ? fullLiveWt
+        : bHeads > 0
+          ? fullLiveWt * Math.min(1, sHeads / bHeads)
+          : sHeads > 0
+            ? fullLiveWt
+            : 0;
+
+      if (liveWt <= 0) return;
+
+      effectiveLiveWeightByCat[catName] = liveWt;
       allCategories.add(catName);
       if (!pStats.categories[catName]) pStats.categories[catName] = { live: 0, carcass: 0 };
       pStats.categories[catName].live += liveWt;
@@ -180,7 +201,7 @@ export default async function DashboardPage() {
 
     // Populate raw events for the modal history
     Object.entries(carcassWeightByCat).forEach(([catName, carcassWt]) => {
-      const liveWt = liveWeightByCat[catName] || 0;
+      const liveWt = effectiveLiveWeightByCat[catName] || 0;
       if (liveWt > 0) {
         rawEvents.push({
           providerName: pName,

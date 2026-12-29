@@ -19,7 +19,18 @@ export default async function NewSalePage() {
 
   const inventoryLots = await prisma.inventoryLot.findMany({
     where: { currentStock: { gte: 0.2 } },
-    include: { item: true, batch: true },
+    include: {
+      item: true,
+      slaughter: { select: { id: true, date: true, createdAt: true } },
+      batch: {
+        include: {
+          slaughters: {
+            select: { id: true, createdAt: true },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
+    },
     orderBy: { item: { name: "asc" } },
   });
 
