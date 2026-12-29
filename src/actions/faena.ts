@@ -302,13 +302,14 @@ export async function closeFaena(
       });
 
       for (const itemAlloc of allocation.items) {
+        const cleanCarcassKg = Math.round(itemAlloc.carcassWeight * 100) / 100;
         const inventoryLot = await tx.inventoryLot.create({
           data: {
             batchId: slaughter.batchId,
             slaughterId: slaughter.id,
             itemId: itemAlloc.itemId,
-            initialStock: itemAlloc.carcassWeight,
-            currentStock: itemAlloc.carcassWeight,
+            initialStock: cleanCarcassKg,
+            currentStock: cleanCarcassKg,
             unitCost: itemAlloc.unitCost,
             createdAt: actionDate,
           },
@@ -323,7 +324,7 @@ export async function closeFaena(
             inventoryLotId: inventoryLot.id,
             itemId: itemAlloc.itemId,
             type: "IN",
-            quantity: itemAlloc.carcassWeight,
+            quantity: cleanCarcassKg,
             createdAt: actionDate,
             referenceId: slaughterId,
             concept,
@@ -394,13 +395,15 @@ export async function sendBatchToLiveSale(batchId: string) {
           }
         }
 
+        const cleanLiquidKg = Math.round(liquidWeightToStock * 100) / 100;
+
         // Crear InventoryLot para este batch
         const inventoryLot = await tx.inventoryLot.create({
           data: {
             batchId: batch.id,
             itemId: itemId,
-            initialStock: liquidWeightToStock,
-            currentStock: liquidWeightToStock,
+            initialStock: cleanLiquidKg,
+            currentStock: cleanLiquidKg,
             unitCost: unitCost,
           },
         });
@@ -411,7 +414,7 @@ export async function sendBatchToLiveSale(batchId: string) {
             inventoryLotId: inventoryLot.id,
             itemId: itemId,
             type: "IN",
-            quantity: liquidWeightToStock,
+            quantity: cleanLiquidKg,
             referenceId: batchId,
             concept: `Ingreso por Venta en Pie - Lote #${batch.batchNumber}`,
           },
@@ -671,15 +674,16 @@ export async function closeHookPurchase(
           0
         );
 
-        const unitCost = totalItemWeight > 0 ? totalPaidForItem / totalItemWeight : 0;
+        const cleanHookKg = Math.round(totalItemWeight * 100) / 100;
+        const unitCost = cleanHookKg > 0 ? totalPaidForItem / cleanHookKg : 0;
 
         const inventoryLot = await tx.inventoryLot.create({
           data: {
             batchId: slaughter.batchId,
             slaughterId: slaughter.id,
             itemId: itemId,
-            initialStock: totalItemWeight, // Gancho
-            currentStock: totalItemWeight,
+            initialStock: cleanHookKg, // Gancho
+            currentStock: cleanHookKg,
             unitCost: unitCost,
           },
         });
@@ -689,7 +693,7 @@ export async function closeHookPurchase(
             inventoryLotId: inventoryLot.id,
             itemId: itemId,
             type: "IN",
-            quantity: totalItemWeight,
+            quantity: cleanHookKg,
             referenceId: slaughterId,
             concept: `Compra al Gancho Lote #${slaughter.batch.batchNumber}`,
           },

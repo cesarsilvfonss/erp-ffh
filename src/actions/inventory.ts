@@ -28,14 +28,21 @@ export async function registerMerma(data: {
         throw new Error("Lote no encontrado.");
       }
 
-      if (lot.currentStock < quantityKg) {
-        throw new Error(`Stock insuficiente. Stock actual: ${lot.currentStock} kg.`);
+      const round2 = (v: number) => Math.round(v * 100) / 100;
+      const available = round2(lot.currentStock);
+      const qty = round2(quantityKg);
+
+      if (available + 0.005 < qty) {
+        throw new Error(`Stock insuficiente. Stock actual: ${available} kg.`);
       }
 
-      // Descontar stock
+      const remaining = available - qty;
+      const nextStock = remaining <= 0.005 ? 0 : round2(remaining);
+
+      // Descontar stock redondeado a 2 decimales
       await tx.inventoryLot.update({
         where: { id: inventoryLotId },
-        data: { currentStock: lot.currentStock - quantityKg }
+        data: { currentStock: nextStock }
       });
 
       // Crear movimiento de salida
@@ -44,7 +51,7 @@ export async function registerMerma(data: {
           inventoryLotId: lot.id,
           itemId: lot.itemId,
           type: "OUT",
-          quantity: quantityKg,
+          quantity: qty,
           concept: `MERMA DE CAMARA${description ? ': ' + description : ''}`
         }
       });

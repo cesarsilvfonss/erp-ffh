@@ -390,13 +390,14 @@ export async function confirmBatchExcelImportAction(
             const catItem = catalogs.items.find((i) => i.id === st.itemId);
             if (catItem?.code === "MENUDENCIA-LOTE") continue;
 
+            const cleanInitKg = Math.round(st.initialStock * 100) / 100;
             const invLot = await tx.inventoryLot.create({
               data: {
                 batchId: batch.id,
                 slaughterId: slaughter.id,
                 itemId: st.itemId,
-                initialStock: st.initialStock,
-                currentStock: st.initialStock,
+                initialStock: cleanInitKg,
+                currentStock: cleanInitKg,
                 unitCost: st.unitCost,
                 createdAt: slaughterDate,
               },
@@ -408,7 +409,7 @@ export async function confirmBatchExcelImportAction(
                 inventoryLotId: invLot.id,
                 itemId: st.itemId,
                 type: "IN",
-                quantity: st.initialStock,
+                quantity: cleanInitKg,
                 referenceId: slaughter.id,
                 concept: isHookPurchase
                   ? `Compra al Gancho Lote #${batch.batchNumber}`
@@ -548,10 +549,16 @@ export async function confirmBatchExcelImportAction(
           });
 
           for (const d of resolvedDetails) {
+            const currLot = await tx.inventoryLot.findUnique({
+              where: { id: d.inventoryLotId },
+              select: { currentStock: true },
+            });
+            const rem = (currLot?.currentStock || 0) - d.quantityKg;
+            const cleanNext = rem <= 0.005 ? 0 : Math.round(rem * 100) / 100;
             await tx.inventoryLot.update({
               where: { id: d.inventoryLotId },
               data: {
-                currentStock: { decrement: d.quantityKg },
+                currentStock: cleanNext,
               },
             });
 

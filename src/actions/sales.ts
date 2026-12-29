@@ -19,26 +19,44 @@ export async function createSale(data: {
     await checkPeriodClosure(new Date(data.date + "T12:00:00Z"));
 
     return await prisma.$transaction(async (tx) => {
-      // 1. Validar Stock para todos los items
+      // 1. Validar Stock para todos los items (redondeando a 2 decimales para evitar deriva IEEE-754)
+      const round2 = (v: number) => Math.round(v * 100) / 100;
       let totalValue = 0;
       const detailsWithCost = [];
+      const lotStockMap = new Map<string, number>();
 
       for (const item of data.details) {
+        const qty = round2(item.quantityKg);
+        let available = lotStockMap.get(item.inventoryLotId);
+        let unitCost = 0;
+
         const inventoryLot = await tx.inventoryLot.findUnique({
           where: { id: item.inventoryLotId }
         });
 
-        if (!inventoryLot || inventoryLot.currentStock < item.quantityKg) {
-          throw new Error(`Stock insuficiente en el lote seleccionado para el artículo con ID ${item.itemId}`);
+        if (!inventoryLot) {
+          throw new Error(`Lote de inventario no encontrado para el artículo con ID ${item.itemId}`);
+        }
+        unitCost = inventoryLot.unitCost;
+        if (available === undefined) {
+          available = round2(inventoryLot.currentStock);
         }
 
-        const itemTotal = item.quantityKg * item.salePrice;
-        totalValue += itemTotal;
+        if (available + 0.005 < qty) {
+          throw new Error(`Stock insuficiente en el lote seleccionado. Solo hay ${available} KG disponibles.`);
+        }
+
+        const remaining = available - qty;
+        lotStockMap.set(item.inventoryLotId, remaining <= 0.005 ? 0 : round2(remaining));
+
+        const itemTotal = round2(qty * item.salePrice);
+        totalValue = round2(totalValue + itemTotal);
 
         detailsWithCost.push({
           ...item,
+          quantityKg: qty,
           totalValue: itemTotal,
-          costAtSale: data.isInitialSale ? item.salePrice : inventoryLot.unitCost
+          costAtSale: data.isInitialSale ? item.salePrice : unitCost
         });
       }
 
@@ -91,13 +109,15 @@ export async function createSale(data: {
         }
       });
 
-      // 4. Actualizar Inventario y crear Movimiento
-      for (const detail of data.details) {
+      // 4. Actualizar Inventario (con stock redondeado a 2 decimales) y crear Movimiento
+      for (const [lotId, finalStock] of lotStockMap.entries()) {
         await tx.inventoryLot.update({
-          where: { id: detail.inventoryLotId },
-          data: { currentStock: { decrement: detail.quantityKg } }
+          where: { id: lotId },
+          data: { currentStock: finalStock }
         });
+      }
 
+      for (const detail of detailsWithCost) {
         await tx.inventoryMovement.create({
           data: {
             inventoryLotId: detail.inventoryLotId,

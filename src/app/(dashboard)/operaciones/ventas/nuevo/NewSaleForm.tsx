@@ -56,9 +56,11 @@ export function NewSaleForm({
     setDetails(newDetails);
   };
 
+  const roundKg = (v: number) => Math.round(v * 100) / 100;
+
   const getAvailableStock = (inventoryLotId: string) => {
     const lot = inventoryLots.find(l => l.id === inventoryLotId);
-    return lot ? lot.currentStock : 0;
+    return lot ? roundKg(lot.currentStock) : 0;
   };
 
   const totalSale = details.reduce((acc, d) => {
@@ -76,19 +78,23 @@ export function NewSaleForm({
     e.preventDefault();
     if (!clientId || details.length === 0) return;
 
-    // Validar cantidad vs stock
+    // Validar cantidad vs stock (acumulando por lote y evitando errores de punto flotante IEEE-754)
+    const requestedByLot = new Map<string, number>();
     for (const d of details) {
       if (!d.itemId || !d.inventoryLotId || !d.quantityKg || !d.salePrice) {
         alert("Complete todos los campos de los detalles (asegúrese de seleccionar un lote).");
         return;
       }
-      const qty = parseFloat(d.quantityKg);
+      const qty = roundKg(parseFloat(d.quantityKg));
       if (qty <= 0) {
         alert("La cantidad debe ser mayor a 0");
         return;
       }
+      const totalForLot = roundKg((requestedByLot.get(d.inventoryLotId) || 0) + qty);
+      requestedByLot.set(d.inventoryLotId, totalForLot);
+
       const stock = getAvailableStock(d.inventoryLotId);
-      if (qty > stock) {
+      if (totalForLot > stock + 0.005) {
         alert(`Stock insuficiente en el lote seleccionado. Solo hay ${stock} KG disponibles.`);
         return;
       }
@@ -232,7 +238,7 @@ export function NewSaleForm({
                       }
                       return (
                         <option key={lot.id} value={lot.id}>
-                          {lot.batch ? `Lote #${lot.batch.batchNumber.toString().padStart(4, '0')}${faenaTag}` : 'Manual'} - {lot.currentStock.toLocaleString()} {lot.item.unit} disp.
+                          {lot.batch ? `Lote #${lot.batch.batchNumber.toString().padStart(4, '0')}${faenaTag}` : 'Manual'} - {roundKg(lot.currentStock).toLocaleString("es-PY", { maximumFractionDigits: 2 })} {lot.item.unit} disp.
                         </option>
                       );
                     })}
