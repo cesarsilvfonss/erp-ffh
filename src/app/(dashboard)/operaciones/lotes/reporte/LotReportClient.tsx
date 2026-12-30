@@ -108,8 +108,13 @@ export function LotReportClient({ allBatches, reportData }: { allBatches: any[],
                   <p className="text-xl font-bold">{formatCurrency(reportData.purchase.avgCost)}/kg</p>
                 </div>
                 <div>
-                  <p className="text-zinc-500 print:text-gray-700 text-xs uppercase">Kilaje Vivo Total</p>
+                  <p className="text-zinc-500 print:text-gray-700 text-xs uppercase">Kilaje Líquido Pagado</p>
                   <p className="text-xl font-bold">{reportData.purchase.weight.toLocaleString("es-PY")} kg</p>
+                  {reportData.purchase.discountWeight > 0 && (
+                    <p className="text-[11px] text-zinc-500 print:text-gray-600 mt-0.5">
+                      Bruto: {reportData.purchase.grossWeight.toLocaleString("es-PY")} kg (-{reportData.purchase.discountWeight.toLocaleString("es-PY")} kg desbaste)
+                    </p>
+                  )}
                 </div>
                 <div>
                   <p className="text-zinc-500 print:text-gray-700 text-xs uppercase text-emerald-500">Costo Total Compra</p>

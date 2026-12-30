@@ -1201,8 +1201,8 @@ export async function parseAndValidateBatchExcel(
     const yieldPercent =
       mode === "AL_GANCHO"
         ? 100
-        : pInfo && pInfo.grossWeight > 0
-          ? (totalItemSlaughterWeight / pInfo.grossWeight) * 100
+        : pInfo && pInfo.liquidWeight > 0
+          ? (totalItemSlaughterWeight / pInfo.liquidWeight) * 100
           : 0;
 
     return {
@@ -1223,8 +1223,8 @@ export async function parseAndValidateBatchExcel(
       ? hasSlaughter
         ? 100
         : 0
-      : totalGrossWeight > 0 && hasSlaughter
-        ? (totalCarcassWeight / totalGrossWeight) * 100
+      : totalLiquidWeight > 0 && hasSlaughter
+        ? (totalCarcassWeight / totalLiquidWeight) * 100
         : 0;
 
   // Construir mapa de stock disponible generado por este lote

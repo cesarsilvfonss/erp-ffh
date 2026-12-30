@@ -779,14 +779,28 @@ export async function consultarLotesYFaenas(args?: {
                     0
                   )
                 ),
-                jornadas: b.slaughters.map((s, idx) => ({
-                  jornada: idx + 1,
-                  fechaFaena: formatDatePY(s.date),
-                  estado: isSlaughterOpen(s, b) ? "EN PROCESO" : s.isPartial ? "PARCIAL" : "FINAL",
-                  cabezasFaenadas: s.details.length * 0.5,
-                  kilosGancho: fmtKg(s.details.reduce((ds, d) => ds + d.weight, 0)),
-                  rendimientoPorcentaje: `${s.performance.toFixed(2)}%`,
-                })),
+                jornadas: b.slaughters.map((s, idx) => {
+                  const sHeads = s.details.length * 0.5;
+                  const sKg = s.details.reduce((ds, d) => ds + d.weight, 0);
+                  const liqTotal = b.closure?.totalLiquidWeight ?? pesoBruto;
+                  const estLiq =
+                    s.isPartial && totalCabezas > 0 ? liqTotal * Math.min(1, sHeads / totalCabezas) : liqTotal;
+                  const computedPerf = b.isHookPurchase
+                    ? 100
+                    : s.performance > 0
+                      ? s.performance
+                      : estLiq > 0
+                        ? (sKg / estLiq) * 100
+                        : 0;
+                  return {
+                    jornada: idx + 1,
+                    fechaFaena: formatDatePY(s.date),
+                    estado: isSlaughterOpen(s, b) ? "EN PROCESO" : s.isPartial ? "PARCIAL" : "FINAL",
+                    cabezasFaenadas: sHeads,
+                    kilosGancho: fmtKg(sKg),
+                    rendimientoPorcentaje: `${computedPerf.toFixed(2)}%`,
+                  };
+                }),
               }
             : "No registrado en el sistema (sin faena registrada)",
         rentabilidadYGastosDelLote: {

@@ -62,15 +62,20 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
       // 2. Calcular Inversión Inicial (Compra)
       let purchaseQuantity = 0;
       let purchaseWeight = 0;
+      let purchaseGrossWeight = 0;
+      let purchaseDiscountWeight = 0;
       let purchaseTotalCost = 0;
 
       if (batch.closure) {
         purchaseQuantity = batch.closure.totalHeads;
-        purchaseWeight = batch.closure.totalGrossWeight;
+        purchaseWeight = batch.closure.totalLiquidWeight;
+        purchaseGrossWeight = batch.closure.totalGrossWeight;
+        purchaseDiscountWeight = batch.closure.discountWeight;
         purchaseTotalCost = batch.closure.totalValue;
       } else {
         purchaseQuantity = batch.details.reduce((acc: number, d: any) => acc + d.quantity, 0);
         purchaseWeight = batch.details.reduce((acc: number, d: any) => acc + d.netWeight, 0);
+        purchaseGrossWeight = purchaseWeight;
       }
       
       // 3. Faena y Rendimiento (soportando faenas parciales acumuladas)
@@ -123,6 +128,7 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
         boughtHeadsByName[d.item.name] = (boughtHeadsByName[d.item.name] || 0) + d.quantity;
       });
 
+      let sumEffectiveCategoryLiveWeight = 0;
       const slaughterBreakdown: any[] = [];
       if (allSlaughterDetails.length > 0) {
         const groups: Record<string, { weight: number; heads: number }> = {};
@@ -133,13 +139,16 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
           groups[name].heads += 0.5;
         });
         Object.entries(groups).forEach(([name, data]) => {
-          const purchaseCat = purchaseBreakdown.find(p => p.itemName === name);
-          const fullLiveWeight = purchaseCat ? purchaseCat.weight : 0;
+          const fullLiveWeight = purchaseBreakdown
+            .filter((p) => p.itemName === name)
+            .reduce((acc, p) => acc + p.weight, 0);
           const bHeads = boughtHeadsByName[name] || 0;
           const effectiveLiveWeight =
             progress.isComplete || bHeads <= 0
               ? fullLiveWeight
               : fullLiveWeight * Math.min(1, data.heads / bHeads);
+          sumEffectiveCategoryLiveWeight += effectiveLiveWeight;
+
           let rend = 0;
           if (effectiveLiveWeight > 0) rend = (data.weight / effectiveLiveWeight) * 100;
           if (batch.isHookPurchase) rend = 100;
@@ -155,11 +164,18 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
       
       const calculatedSlaughterWeight = slaughterBreakdown.reduce((acc, c) => acc + c.weight, 0);
       slaughterWeight = calculatedSlaughterWeight > 0 ? calculatedSlaughterWeight : slaughterWeight;
-      const effectiveTotalLiveWeight =
-        progress.isComplete || purchaseQuantity <= 0
-          ? purchaseWeight
-          : purchaseWeight * Math.min(1, progress.totalSlaughteredHeads / purchaseQuantity);
-      performance = effectiveTotalLiveWeight > 0 ? (slaughterWeight / effectiveTotalLiveWeight) * 100 : 0;
+      const effectiveTotalLiveWeight = progress.isComplete
+        ? purchaseWeight
+        : sumEffectiveCategoryLiveWeight > 0
+          ? sumEffectiveCategoryLiveWeight
+          : purchaseQuantity > 0
+            ? purchaseWeight * Math.min(1, progress.totalSlaughteredHeads / purchaseQuantity)
+            : purchaseWeight;
+      performance = batch.isHookPurchase
+        ? (slaughterWeight > 0 ? 100 : 0)
+        : effectiveTotalLiveWeight > 0
+          ? (slaughterWeight / effectiveTotalLiveWeight) * 100
+          : 0;
 
       // 4. Ventas y Mermas desde Inventario
       let totalKgSold = 0;
@@ -231,6 +247,8 @@ export default async function LotReportPage({ searchParams }: { searchParams: Pr
         purchase: {
           quantity: purchaseQuantity,
           weight: purchaseWeight,
+          grossWeight: purchaseGrossWeight,
+          discountWeight: purchaseDiscountWeight,
           totalCost: purchaseTotalCost,
           avgCost: purchaseWeight > 0 ? purchaseTotalCost / purchaseWeight : 0,
           breakdown: purchaseBreakdown

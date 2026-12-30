@@ -388,10 +388,14 @@ export async function sendBatchToLiveSale(batchId: string) {
         let liquidWeightToStock = totalWeight;
 
         if (batch.closure && batch.closure.prices) {
-          const priceForItem = batch.closure.prices.find((p: any) => p.itemId === itemId);
-          if (priceForItem) {
-            unitCost = priceForItem.pricePerKg;
-            liquidWeightToStock = priceForItem.liquidWeight; // usamos el peso líquido final tras mermas si existe
+          const pricesForItem = batch.closure.prices.filter((p: any) => p.itemId === itemId);
+          if (pricesForItem.length > 0) {
+            liquidWeightToStock = pricesForItem.reduce((sum: number, p: any) => sum + p.liquidWeight, 0);
+            const totalPaidForItem = pricesForItem.reduce(
+              (sum: number, p: any) => sum + p.liquidWeight * p.pricePerKg,
+              0
+            );
+            unitCost = liquidWeightToStock > 0 ? totalPaidForItem / liquidWeightToStock : 0;
           }
         }
 

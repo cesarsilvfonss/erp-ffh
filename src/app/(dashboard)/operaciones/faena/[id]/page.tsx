@@ -33,7 +33,11 @@ export default async function FaenaDetailsPage({
             include: { item: true },
           },
           closure: {
-            include: { prices: true },
+            include: {
+              prices: {
+                include: { item: true },
+              },
+            },
           },
           slaughters: {
             orderBy: { createdAt: "asc" },
@@ -76,7 +80,15 @@ export default async function FaenaDetailsPage({
     0
   );
 
-  // Agrupar por artículo en la compra
+  // Peso líquido pagado por artículo (si existe cierre de compra)
+  const liquidWeightByItemId: Record<string, number> = {};
+  if (slaughter.batch.closure?.prices) {
+    for (const p of slaughter.batch.closure.prices) {
+      liquidWeightByItemId[p.itemId] = (liquidWeightByItemId[p.itemId] || 0) + p.liquidWeight;
+    }
+  }
+
+  // Agrupar por artículo en la compra (usando peso líquido pagado cuando hay cierre)
   const boughtStats = slaughter.batch.details.reduce(
     (acc, d) => {
       if (!acc[d.item.name]) {
@@ -88,6 +100,13 @@ export default async function FaenaDetailsPage({
     },
     {} as Record<string, { itemId: string; heads: number; weight: number }>
   );
+  if (slaughter.batch.closure?.prices?.length) {
+    for (const stat of Object.values(boughtStats)) {
+      if (liquidWeightByItemId[stat.itemId] !== undefined) {
+        stat.weight = liquidWeightByItemId[stat.itemId];
+      }
+    }
+  }
 
   // Agrupar por artículo en otras faenas cerradas del lote
   const prevStats = otherClosedSlaughters.reduce(

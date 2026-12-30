@@ -55,9 +55,12 @@ export function GenerateFaenaPdfButton({
       doc.text(`Razón Social: ${provider.legalName}`, 14, 57);
       if (provider.ruc) doc.text(`RUC: ${provider.ruc}`, 14, 64);
 
-      // Totales Comparativos (Romaneo Vivo vs Faena)
+      // Totales Comparativos (Peso Líquido Pagado vs Faena)
+      const hasClosurePrices = Boolean(batch.closure?.prices?.length);
       const totalBoughtHeads = batch.details.reduce((acc: number, d: any) => acc + d.quantity, 0);
-      const totalBoughtWeight = batch.details.reduce((acc: number, d: any) => acc + d.netWeight, 0);
+      const totalBoughtWeight = hasClosurePrices
+        ? batch.closure.prices.reduce((acc: number, p: any) => acc + p.liquidWeight, 0)
+        : batch.details.reduce((acc: number, d: any) => acc + d.netWeight, 0);
 
       const totalFaenaHeads = slaughter.details.length * 0.5;
       const totalFaenaWeight = slaughter.details.reduce((acc: number, d: any) => acc + d.weight, 0);
@@ -65,7 +68,7 @@ export function GenerateFaenaPdfButton({
       // Grouping by item to compute proportional live weight for partial slaughters
       const catStats = slaughter.details.reduce((acc: any, d: any) => {
         const itemName = d.item.name;
-        if (!acc[itemName]) acc[itemName] = { medias: 0, weight: 0 };
+        if (!acc[itemName]) acc[itemName] = { itemId: d.itemId, medias: 0, weight: 0 };
         acc[itemName].medias += 1;
         acc[itemName].weight += d.weight;
         return acc;
@@ -73,9 +76,14 @@ export function GenerateFaenaPdfButton({
 
       let estimatedTotalLiveWeight = 0;
       const catBody = Object.keys(catStats).map((itemName) => {
+        const itemId = catStats[itemName].itemId;
         const boughtForCat = batch.details.filter((bd: any) => bd.item.name === itemName);
         const bHeads = boughtForCat.reduce((acc: number, bd: any) => acc + bd.quantity, 0);
-        const bWeight = boughtForCat.reduce((acc: number, bd: any) => acc + bd.netWeight, 0);
+        const bWeight = hasClosurePrices
+          ? batch.closure.prices
+              .filter((p: any) => (p.item?.name ? p.item.name === itemName : p.itemId === itemId))
+              .reduce((acc: number, p: any) => acc + p.liquidWeight, 0)
+          : boughtForCat.reduce((acc: number, bd: any) => acc + bd.netWeight, 0);
         const headsEq = catStats[itemName].medias * 0.5;
 
         const proportionalLiveWeight =
