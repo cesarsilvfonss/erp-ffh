@@ -19,13 +19,21 @@ import {
   Landmark,
   FileText,
   FileSpreadsheet,
+  BarChart3,
+  ChevronDown,
   Bot
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useMobileMenu } from "./MobileMenuContext";
 import { useSession, signOut } from "next-auth/react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ChangePasswordModal } from "./ChangePasswordModal";
+
+const reportItems = [
+  { icon: FileSpreadsheet, label: "Reporte de Compras", href: "/reportes/compras", roles: ["ADMIN", "ADMINISTRATION"] },
+  { icon: FileText, label: "Reporte de Lotes", href: "/operaciones/lotes/reporte", roles: ["ADMIN", "ADMINISTRATION"] },
+  { icon: FileText, label: "Reporte de Saldos", href: "/operaciones/finanzas/reporte-saldos", roles: ["ADMIN", "ADMINISTRATION"] },
+];
 
 const menuCategories = [
   {
@@ -37,7 +45,6 @@ const menuCategories = [
       { icon: Beef, label: "Inventario", href: "/inventario", roles: ["ADMIN", "ADMINISTRATION"] },
       { icon: CircleDollarSign, label: "Ventas", href: "/operaciones/ventas", roles: ["ADMIN", "ADMINISTRATION"] },
       { icon: CircleDollarSign, label: "Gastos", href: "/operaciones/gastos", roles: ["ADMIN", "ADMINISTRATION", "WEIGHER"] },
-      { icon: FileText, label: "Reporte de Lotes", href: "/operaciones/lotes/reporte", roles: ["ADMIN", "ADMINISTRATION"] },
     ]
   },
   {
@@ -45,7 +52,6 @@ const menuCategories = [
     items: [
       { icon: ArrowRightLeft, label: "Bancos y Cajas", href: "/operaciones/finanzas/bancos", roles: ["ADMIN", "ADMINISTRATION"] },
       { icon: Wallet, label: "Cuentas por Cobrar", href: "/operaciones/finanzas/cuentas-cobrar", roles: ["ADMIN", "ADMINISTRATION"] },
-      { icon: FileText, label: "Reporte de Saldos", href: "/operaciones/finanzas/reporte-saldos", roles: ["ADMIN", "ADMINISTRATION"] },
       { icon: Wallet, label: "Cuentas por Pagar", href: "/operaciones/finanzas/cuentas-pagar", roles: ["ADMIN", "ADMINISTRATION"] },
       { icon: CircleDollarSign, label: "Cartera Cheques", href: "/operaciones/finanzas/cheques", roles: ["ADMIN", "ADMINISTRATION"] },
       { icon: Landmark, label: "Préstamos", href: "/operaciones/finanzas/prestamos", roles: ["ADMIN"] },
@@ -73,6 +79,16 @@ export function Sidebar() {
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
   const userRole = session?.user?.role || "WEIGHER";
+
+  const allowedReports = reportItems.filter((item) => item.roles.includes(userRole));
+  const isInsideReports = allowedReports.some(
+    (item) => pathname === item.href || pathname.startsWith(item.href + "/")
+  );
+  const [reportsOpen, setReportsOpen] = useState(isInsideReports);
+
+  useEffect(() => {
+    if (isInsideReports) setReportsOpen(true);
+  }, [isInsideReports]);
 
   const sidebarClasses = `
     fixed inset-y-0 left-0 z-50 w-64 bg-zinc-950 border-r border-zinc-800 flex flex-col h-full transform transition-transform duration-300 ease-in-out
@@ -121,6 +137,80 @@ export function Sidebar() {
               Dashboard
             </div>
           </Link>
+        )}
+
+        {/* Submenú desplegable Reportes */}
+        {allowedReports.length > 0 && (
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setReportsOpen((prev) => !prev)}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                isInsideReports
+                  ? "text-emerald-400 bg-zinc-900/60"
+                  : "text-zinc-300 hover:text-zinc-100 hover:bg-zinc-900/50"
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <BarChart3 className="w-5 h-5" />
+                Reportes
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${
+                  reportsOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            <AnimatePresence initial={false}>
+              {reportsOpen && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="overflow-hidden pl-4 ml-3 border-l border-zinc-800 space-y-1"
+                >
+                  {allowedReports.map((item) => {
+                    const isActive =
+                      pathname === item.href ||
+                      pathname.startsWith(item.href + "/");
+
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={close}
+                        className="block relative"
+                      >
+                        {isActive && (
+                          <motion.div
+                            layoutId="sidebar-active"
+                            className="absolute inset-0 bg-zinc-800/50 rounded-lg border border-zinc-700/50"
+                            transition={{
+                              type: "spring",
+                              stiffness: 300,
+                              damping: 30,
+                            }}
+                          />
+                        )}
+                        <div
+                          className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                            isActive
+                              ? "text-emerald-400"
+                              : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/50"
+                          }`}
+                        >
+                          <item.icon className="w-4 h-4" />
+                          {item.label}
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         )}
 
         {menuCategories.map((category) => {

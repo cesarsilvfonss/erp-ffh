@@ -35,8 +35,13 @@ export default async function DashboardPage() {
       _sum: { amount: true }
     }),
     prisma.batchClosure.aggregate({
-      where: { 
-        batch: { date: { gte: start } }
+      where: {
+        batch: {
+          OR: [
+            { slaughters: { some: { date: { gte: start } } } },
+            { slaughters: { none: {} }, date: { gte: start } }
+          ]
+        }
       },
       _sum: { totalValue: true }
     })

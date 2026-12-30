@@ -115,22 +115,31 @@ export function DashboardUI({
           </div>
         </motion.div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-          className="bg-zinc-900/50 border border-zinc-800 p-6 rounded-xl hover:bg-zinc-800 transition-colors"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-zinc-400 text-sm font-medium truncate">Compras del Mes</p>
-              <h3 className="text-lg xl:text-xl font-bold text-sky-400 mt-2 tracking-tight break-words">{formatCurrency(monthlyPurchases)}</h3>
+        <Link href="/reportes/compras" className="block group">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.1 }}
+            className="bg-zinc-900/50 border border-zinc-800 p-6 rounded-xl hover:bg-zinc-800 hover:border-sky-500/40 transition-colors cursor-pointer h-full"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-zinc-400 text-sm font-medium truncate group-hover:text-sky-300 transition-colors">
+                  Compras del Período
+                </p>
+                <h3 className="text-lg xl:text-xl font-bold text-sky-400 mt-2 tracking-tight break-words">
+                  {formatCurrency(monthlyPurchases)}
+                </h3>
+                <p className="text-[11px] text-sky-400/70 mt-1 font-medium">
+                  Ver Reporte de Compras →
+                </p>
+              </div>
+              <div className="p-2 bg-sky-500/10 rounded-xl shrink-0 group-hover:bg-sky-500/20 transition-colors">
+                <Beef className="w-5 h-5 text-sky-400" />
+              </div>
             </div>
-            <div className="p-2 bg-sky-500/10 rounded-xl shrink-0">
-              <Beef className="w-5 h-5 text-sky-400" />
-            </div>
-          </div>
-        </motion.div>
+          </motion.div>
+        </Link>
 
         <motion.div
           initial={{ opacity: 0, y: 20 }}
