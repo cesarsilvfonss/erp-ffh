@@ -13,12 +13,12 @@ export default function DashboardLayout({
         <div className="print:hidden h-full">
           <Sidebar />
         </div>
-        <div className="flex-1 flex flex-col h-screen overflow-hidden relative print:h-auto print:overflow-visible print:block">
+        <div className="flex-1 min-w-0 flex flex-col h-screen overflow-hidden relative print:h-auto print:overflow-visible print:block">
           <div className="print:hidden">
             <Header />
           </div>
-          <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-zinc-950/50 print:overflow-visible print:p-0 print:bg-white print:m-0">
-            <div className="mx-auto max-w-7xl print:max-w-none print:w-full print:m-0">
+          <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-4 md:p-6 bg-zinc-950/50 print:overflow-visible print:p-0 print:bg-white print:m-0">
+            <div className="mx-auto max-w-7xl min-w-0 print:max-w-none print:w-full print:m-0">
               {children}
             </div>
           </main>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,6 +14,8 @@ import {
   ExternalLink,
   Info,
   Beef,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { formatDatePY, startOfDayPY } from "@/lib/dates";
 import type {
@@ -37,6 +39,65 @@ export function PurchasesReportClient({
     useState<PurchasesReportRow | null>(null);
   const [salesModalRow, setSalesModalRow] =
     useState<PurchasesReportRow | null>(null);
+
+  // Barra de desplazamiento lateral sincronizada (arriba + abajo + botones para Windows)
+  const topScrollRef = useRef<HTMLDivElement | null>(null);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const tableRef = useRef<HTMLTableElement | null>(null);
+  const syncingScrollRef = useRef(false);
+  const [tableScrollWidth, setTableScrollWidth] = useState(1400);
+  const [hasHorizontalOverflow, setHasHorizontalOverflow] = useState(false);
+
+  const measureOverflow = useCallback(() => {
+    const wrap = tableScrollRef.current;
+    const tbl = tableRef.current;
+    if (!wrap || !tbl) return;
+    const sw = tbl.scrollWidth;
+    setTableScrollWidth(sw);
+    setHasHorizontalOverflow(sw > wrap.clientWidth + 4);
+  }, []);
+
+  useEffect(() => {
+    measureOverflow();
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => measureOverflow())
+        : null;
+    if (ro) {
+      if (tableScrollRef.current) ro.observe(tableScrollRef.current);
+      if (tableRef.current) ro.observe(tableRef.current);
+    }
+    window.addEventListener("resize", measureOverflow);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measureOverflow);
+    };
+  }, [measureOverflow, report.rows.length, providerFilter, categoryFilter]);
+
+  function handleTopScroll() {
+    if (syncingScrollRef.current) return;
+    if (!topScrollRef.current || !tableScrollRef.current) return;
+    syncingScrollRef.current = true;
+    tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
+    requestAnimationFrame(() => {
+      syncingScrollRef.current = false;
+    });
+  }
+
+  function handleTableScroll() {
+    if (syncingScrollRef.current) return;
+    if (!topScrollRef.current || !tableScrollRef.current) return;
+    syncingScrollRef.current = true;
+    topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+    requestAnimationFrame(() => {
+      syncingScrollRef.current = false;
+    });
+  }
+
+  function slideTableBy(delta: number) {
+    if (!tableScrollRef.current) return;
+    tableScrollRef.current.scrollBy({ left: delta, behavior: "smooth" });
+  }
 
   const fmtGs = (val: number) =>
     new Intl.NumberFormat("es-PY", {
@@ -144,8 +205,27 @@ export function PurchasesReportClient({
   }, [report.from, report.to, providerFilter, categoryFilter]);
 
   return (
-    <div className="space-y-6 print:space-y-3 print:bg-white print:text-black print:w-full">
+    <div className="space-y-6 min-w-0 w-full print:space-y-3 print:bg-white print:text-black print:w-full">
       <style>{`
+        .ffh-hscroll {
+          scrollbar-width: auto;
+          scrollbar-color: #10b981 #18181b;
+        }
+        .ffh-hscroll::-webkit-scrollbar {
+          height: 11px;
+        }
+        .ffh-hscroll::-webkit-scrollbar-track {
+          background: #18181b;
+          border-radius: 6px;
+        }
+        .ffh-hscroll::-webkit-scrollbar-thumb {
+          background: #3f3f46;
+          border-radius: 6px;
+          border: 2px solid #18181b;
+        }
+        .ffh-hscroll::-webkit-scrollbar-thumb:hover {
+          background: #10b981;
+        }
         @media print {
           @page {
             size: landscape;
@@ -170,6 +250,7 @@ export function PurchasesReportClient({
           }
           .purchases-print-table {
             width: 100% !important;
+            min-width: 0 !important;
             max-width: 100% !important;
             table-layout: auto !important;
             font-family: ui-sans-serif, system-ui, -apple-system, sans-serif !important;
@@ -338,9 +419,53 @@ export function PurchasesReportClient({
       </div>
 
       {/* Tabla Principal */}
-      <div className="purchases-print-wrap bg-zinc-900/50 print:bg-white border border-zinc-800 print:border-gray-300 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto print:overflow-visible">
-          <table className="purchases-print-table w-full text-left text-xs xl:text-sm">
+      <div className="purchases-print-wrap min-w-0 w-full bg-zinc-900/50 print:bg-white border border-zinc-800 print:border-gray-300 rounded-xl overflow-hidden">
+        {/* Barra superior de desplazamiento lateral (ideal para mouse en Windows) */}
+        <div
+          className={`print:hidden bg-zinc-950/90 border-b border-zinc-800 px-3 py-2 flex items-center gap-3 ${
+            hasHorizontalOverflow ? "" : "hidden"
+          }`}
+        >
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => slideTableBy(-320)}
+              className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-emerald-400 transition-colors"
+              title="Deslizar a la izquierda"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => slideTableBy(320)}
+              className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-emerald-400 transition-colors"
+              title="Deslizar a la derecha"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="text-[11px] text-zinc-400 font-medium ml-1 hidden sm:inline">
+              Deslizar columnas
+            </span>
+          </div>
+
+          <div
+            ref={topScrollRef}
+            onScroll={handleTopScroll}
+            className="ffh-hscroll flex-1 overflow-x-scroll overflow-y-hidden h-3.5"
+          >
+            <div style={{ width: `${tableScrollWidth}px`, height: "1px" }} />
+          </div>
+        </div>
+
+        <div
+          ref={tableScrollRef}
+          onScroll={handleTableScroll}
+          className="ffh-hscroll w-full overflow-x-auto print:overflow-visible"
+        >
+          <table
+            ref={tableRef}
+            className="purchases-print-table w-full min-w-[1220px] print:min-w-0 text-left text-xs xl:text-sm"
+          >
             <thead className="bg-zinc-950 print:bg-gray-100 text-zinc-400 print:text-gray-800 border-b border-zinc-800 print:border-gray-400">
               <tr>
                 <th className="px-3 py-3.5 font-semibold whitespace-nowrap">
