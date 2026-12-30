@@ -113,6 +113,10 @@ export function PurchasesReportClient({
     const inv = totalPurchaseAmountGs + totalExpensesGs;
     const globalProfitabilityPercent =
       inv > 0 ? (totalProfitabilityGs / inv) * 100 : 0;
+    const globalUtCompraPercent =
+      totalPurchaseAmountGs > 0
+        ? (totalProfitabilityGs / totalPurchaseAmountGs) * 100
+        : 0;
 
     return {
       batchCount: batchIds.size,
@@ -126,6 +130,7 @@ export function PurchasesReportClient({
       totalRemainingStockCostGs,
       totalProfitabilityGs,
       globalProfitabilityPercent,
+      globalUtCompraPercent,
     };
   }, [filteredRows]);
 
@@ -139,9 +144,83 @@ export function PurchasesReportClient({
   }, [report.from, report.to, providerFilter, categoryFilter]);
 
   return (
-    <div className="space-y-6 print:bg-white print:text-black">
+    <div className="space-y-6 print:space-y-3 print:bg-white print:text-black print:w-full">
+      <style>{`
+        @media print {
+          @page {
+            size: landscape;
+            margin: 6mm 5mm;
+          }
+          html, body {
+            background: #ffffff !important;
+            color: #000000 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          .purchases-print-header {
+            padding: 6px 0 !important;
+            border: none !important;
+            border-bottom: 1.5px solid #111827 !important;
+            border-radius: 0 !important;
+          }
+          .purchases-print-wrap {
+            border: 1px solid #9ca3af !important;
+            border-radius: 4px !important;
+            overflow: visible !important;
+          }
+          .purchases-print-table {
+            width: 100% !important;
+            max-width: 100% !important;
+            table-layout: auto !important;
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif !important;
+            font-variant-numeric: tabular-nums !important;
+            font-size: 7.5px !important;
+            line-height: 1.2 !important;
+            border-collapse: collapse !important;
+          }
+          .purchases-print-table * {
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif !important;
+            font-variant-numeric: tabular-nums !important;
+          }
+          .purchases-print-table thead {
+            display: table-header-group;
+          }
+          .purchases-print-table thead th {
+            white-space: normal !important;
+            vertical-align: bottom !important;
+            line-height: 1.15 !important;
+          }
+          .purchases-print-table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
+          .purchases-print-table th,
+          .purchases-print-table td {
+            padding: 3px 3px !important;
+          }
+          .purchases-print-provider {
+            max-width: 110px !important;
+            white-space: normal !important;
+            word-break: break-word !important;
+          }
+          .purchases-print-provider .truncate {
+            overflow: visible !important;
+            text-overflow: clip !important;
+            white-space: normal !important;
+          }
+          .purchases-print-badge {
+            padding: 1px 3px !important;
+            font-size: 7.5px !important;
+          }
+          .purchases-print-sub {
+            font-size: 7px !important;
+            line-height: 1.1 !important;
+          }
+        }
+      `}</style>
+
       {/* Cabecera y Acciones */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-zinc-900/50 border border-zinc-800 rounded-xl p-5 print:border-gray-300 print:bg-white">
+      <div className="purchases-print-header flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-zinc-900/50 border border-zinc-800 rounded-xl p-5 print:bg-white">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold text-zinc-100 print:text-black flex items-center gap-2">
@@ -259,10 +338,10 @@ export function PurchasesReportClient({
       </div>
 
       {/* Tabla Principal */}
-      <div className="bg-zinc-900/50 print:bg-white border border-zinc-800 print:border-gray-300 rounded-xl overflow-hidden">
+      <div className="purchases-print-wrap bg-zinc-900/50 print:bg-white border border-zinc-800 print:border-gray-300 rounded-xl overflow-hidden">
         <div className="overflow-x-auto print:overflow-visible">
-          <table className="w-full text-left text-xs xl:text-sm">
-            <thead className="bg-zinc-950 print:bg-gray-100 text-zinc-400 print:text-gray-700 border-b border-zinc-800 print:border-gray-300">
+          <table className="purchases-print-table w-full text-left text-xs xl:text-sm">
+            <thead className="bg-zinc-950 print:bg-gray-100 text-zinc-400 print:text-gray-800 border-b border-zinc-800 print:border-gray-400">
               <tr>
                 <th className="px-3 py-3.5 font-semibold whitespace-nowrap">
                   Lote
@@ -298,13 +377,16 @@ export function PurchasesReportClient({
                 <th className="px-3 py-3.5 font-semibold text-right whitespace-nowrap">
                   Rentabilidad
                 </th>
+                <th className="px-3 py-3.5 font-semibold text-right whitespace-nowrap">
+                  UT/COMPRA
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/70 print:divide-gray-200 text-zinc-200 print:text-black">
+            <tbody className="divide-y divide-zinc-800/70 print:divide-gray-300 text-zinc-200 print:text-black">
               {filteredRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={12}
+                    colSpan={13}
                     className="px-6 py-12 text-center text-zinc-500 italic"
                   >
                     No se encontraron compras para los filtros seleccionados.
@@ -343,19 +425,19 @@ export function PurchasesReportClient({
                           #{String(row.batchNumber).padStart(4, "0")}
                         </Link>
                         {row.isProportional && (
-                          <span className="block text-[10px] font-sans font-normal text-cyan-400/80 print:text-gray-600">
+                          <span className="purchases-print-sub block text-[10px] font-sans font-normal text-cyan-400/80 print:text-gray-600">
                             {row.sharePercent.toFixed(1)}% del lote
                           </span>
                         )}
                       </td>
 
                       {/* Proveedor */}
-                      <td className="px-3 py-3 font-medium max-w-[210px]">
+                      <td className="purchases-print-provider px-3 py-3 font-medium max-w-[210px]">
                         <div className="truncate" title={row.providerName}>
                           {row.providerName}
                         </div>
                         {row.boughtHeads > 0 && (
-                          <div className="text-[11px] text-zinc-500">
+                          <div className="purchases-print-sub text-[11px] text-zinc-500 print:text-gray-600">
                             {row.boughtHeads} cbz
                           </div>
                         )}
@@ -366,16 +448,16 @@ export function PurchasesReportClient({
                         <div
                           className={
                             row.slaughterDateLabel === "SIN FAENAR"
-                              ? "text-amber-400 font-semibold text-xs"
+                              ? "text-amber-400 print:text-black font-semibold text-xs print:text-[8.5px]"
                               : row.slaughterDateLabel === "VENTA EN PIE"
-                              ? "text-cyan-400 font-semibold text-xs"
+                              ? "text-cyan-400 print:text-black font-semibold text-xs print:text-[8.5px]"
                               : "text-zinc-200 print:text-black"
                           }
                         >
                           {row.slaughterDateLabel}
                         </div>
                         {row.slaughterSubLabel && (
-                          <div className="text-[10px] text-amber-400/90 font-medium">
+                          <div className="purchases-print-sub text-[10px] text-amber-400/90 print:text-gray-600 font-medium">
                             {row.slaughterSubLabel}
                           </div>
                         )}
@@ -383,7 +465,7 @@ export function PurchasesReportClient({
 
                       {/* Categoría */}
                       <td className="px-3 py-3 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-zinc-800 text-zinc-200 border border-zinc-700 print:border-gray-400 print:bg-gray-100 print:text-black">
+                        <span className="purchases-print-badge px-2 py-0.5 rounded text-xs font-bold bg-zinc-800 text-zinc-200 border border-zinc-700 print:border-gray-400 print:bg-gray-100 print:text-black">
                           {row.categoryName}
                         </span>
                       </td>
@@ -461,29 +543,41 @@ export function PurchasesReportClient({
                         <div
                           className={`font-bold ${
                             row.profitabilityGs > 0.5
-                              ? "text-emerald-400"
+                              ? "text-emerald-400 print:text-emerald-800"
                               : row.profitabilityGs < -0.5
-                              ? "text-rose-400"
-                              : "text-zinc-300"
-                          } print:text-black`}
+                              ? "text-rose-400 print:text-rose-700"
+                              : "text-zinc-300 print:text-black"
+                          }`}
                         >
                           {row.profitabilityGs > 0.5 ? "+" : ""}
                           {fmtGs(row.profitabilityGs)}
                         </div>
-                        <div className="text-[10px] text-zinc-500">
-                          {row.profitabilityPercent >= 0 ? "+" : ""}
-                          {row.profitabilityPercent.toFixed(2)}%
-                        </div>
                         {row.cameraStockKg >= 0.2 && (
-                          <div className="text-[10px] text-amber-400/90 font-sans">
+                          <div className="purchases-print-sub text-[10px] text-amber-400/90 print:text-gray-600 font-sans">
                             Cámara: {fmtNum(row.cameraStockKg)} kg ({fmtGs(row.cameraStockCostGs)})
                           </div>
                         )}
                         {row.liveStockCostGs > 1 && (
-                          <div className="text-[10px] text-amber-400/90 font-sans">
+                          <div className="purchases-print-sub text-[10px] text-amber-400/90 print:text-gray-600 font-sans">
                             En pie: {row.liveStockPendingHeads} cbz ({fmtGs(row.liveStockCostGs)})
                           </div>
                         )}
+                      </td>
+
+                      {/* UT/COMPRA */}
+                      <td className="px-3 py-3 text-right font-mono whitespace-nowrap">
+                        <span
+                          className={`font-bold ${
+                            row.utCompraPercent > 0.005
+                              ? "text-emerald-400 print:text-emerald-800"
+                              : row.utCompraPercent < -0.005
+                              ? "text-rose-400 print:text-rose-700"
+                              : "text-zinc-400 print:text-black"
+                          }`}
+                        >
+                          {row.utCompraPercent > 0.005 ? "+" : ""}
+                          {row.utCompraPercent.toFixed(2)}%
+                        </span>
                       </td>
                     </tr>
                   );
@@ -531,19 +625,30 @@ export function PurchasesReportClient({
                     <div
                       className={
                         totals.totalProfitabilityGs >= 0
-                          ? "text-emerald-400 print:text-black"
-                          : "text-rose-400 print:text-black"
+                          ? "text-emerald-400 print:text-emerald-800"
+                          : "text-rose-400 print:text-rose-700"
                       }
                     >
                       {totals.totalProfitabilityGs > 0.5 ? "+" : ""}
                       {fmtGs(totals.totalProfitabilityGs)}
                     </div>
-                    <div className="text-[11px] font-normal text-zinc-400">
-                      {totals.globalProfitabilityPercent >= 0 ? "+" : ""}
-                      {totals.globalProfitabilityPercent.toFixed(2)}%
-                      {totals.totalRemainingStockCostGs > 1 &&
-                        ` • Stock a costo: ${fmtGs(totals.totalRemainingStockCostGs)}`}
-                    </div>
+                    {totals.totalRemainingStockCostGs > 1 && (
+                      <div className="purchases-print-sub text-[10px] font-normal text-zinc-400 print:text-gray-600">
+                        Stock a costo: {fmtGs(totals.totalRemainingStockCostGs)}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-4 text-right font-mono whitespace-nowrap">
+                    <span
+                      className={
+                        totals.globalUtCompraPercent >= 0
+                          ? "text-emerald-400 print:text-emerald-800"
+                          : "text-rose-400 print:text-rose-700"
+                      }
+                    >
+                      {totals.globalUtCompraPercent > 0.005 ? "+" : ""}
+                      {totals.globalUtCompraPercent.toFixed(2)}%
+                    </span>
                   </td>
                 </tr>
               </tfoot>

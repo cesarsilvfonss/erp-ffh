@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   const fromLabel = formatDatePY(startOfDayPY(report.from));
   const toLabel = formatDatePY(startOfDayPY(report.to));
 
-  ws.mergeCells("A1:M1");
+  ws.mergeCells("A1:N1");
   const titleCell = ws.getCell("A1");
   titleCell.value = `FFH ASOCIADOS — REPORTE DE COMPRAS Y RENTABILIDAD (${fromLabel} AL ${toLabel})`;
   titleCell.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
   titleCell.alignment = { vertical: "middle", horizontal: "left" };
   ws.getRow(1).height = 26;
 
-  ws.mergeCells("A2:M2");
+  ws.mergeCells("A2:N2");
   const subCell = ws.getCell("A2");
   subCell.value = `Lotes incluidos: ${report.totals.batchCount} • Líneas por categoría: ${report.totals.rowCount} • Generado: ${formatDatePY(new Date(), true)}`;
   subCell.font = { size: 10, italic: true, color: { argb: "FF374151" } };
@@ -67,6 +67,7 @@ export async function GET(request: Request) {
     "VENTAS (GS)",
     "STOCK RESTANTE COSTO (GS)",
     "RENTABILIDAD (GS)",
+    "UT/COMPRA (%)",
   ];
 
   const headerRow = ws.getRow(4);
@@ -99,6 +100,7 @@ export async function GET(request: Request) {
       Math.round(r.totalSalesGs),
       Math.round(r.remainingStockCostGs),
       Math.round(r.profitabilityGs),
+      Number(r.utCompraPercent.toFixed(2)),
     ]);
 
     excelRow.getCell(5).numFmt = "#,##0.00";
@@ -107,10 +109,10 @@ export async function GET(request: Request) {
     for (const c of [8, 9, 10, 11, 12, 13]) {
       excelRow.getCell(c).numFmt = "#,##0";
     }
-    excelRow.getCell(13).font = {
-      bold: true,
-      color: { argb: r.profitabilityGs >= 0 ? "FF047857" : "FFBE123C" },
-    };
+    excelRow.getCell(14).numFmt = '0.00"%"';
+    const profitColor = r.profitabilityGs >= 0 ? "FF047857" : "FFBE123C";
+    excelRow.getCell(13).font = { bold: true, color: { argb: profitColor } };
+    excelRow.getCell(14).font = { bold: true, color: { argb: profitColor } };
   }
 
   const tot = report.totals;
@@ -132,6 +134,7 @@ export async function GET(request: Request) {
     Math.round(tot.totalSalesGs),
     Math.round(tot.totalRemainingStockCostGs),
     Math.round(tot.totalProfitabilityGs),
+    Number(tot.globalUtCompraPercent.toFixed(2)),
   ]);
 
   totalRow.height = 22;
@@ -149,8 +152,9 @@ export async function GET(request: Request) {
   for (const c of [8, 9, 10, 11, 12, 13]) {
     totalRow.getCell(c).numFmt = "#,##0";
   }
+  totalRow.getCell(14).numFmt = '0.00"%"';
 
-  const widths = [12, 34, 22, 16, 18, 18, 15, 20, 20, 22, 20, 22, 20];
+  const widths = [12, 34, 22, 16, 18, 18, 15, 20, 20, 22, 20, 22, 20, 16];
   widths.forEach((w, i) => {
     ws.getColumn(i + 1).width = w;
   });

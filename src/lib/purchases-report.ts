@@ -87,6 +87,7 @@ export type PurchasesReportRow = {
   remainingStockCostGs: number;
   profitabilityGs: number;
   profitabilityPercent: number;
+  utCompraPercent: number;
 };
 
 export type PurchasesReportTotals = {
@@ -102,6 +103,7 @@ export type PurchasesReportTotals = {
   totalRemainingStockCostGs: number;
   totalProfitabilityGs: number;
   globalProfitabilityPercent: number;
+  globalUtCompraPercent: number;
 };
 
 export type PurchasesReportResult = {
@@ -453,6 +455,8 @@ export async function getPurchasesReportData(params?: {
       const investmentBase = cat.purchaseAmountGs + linkedExpensesGs;
       const profitabilityPercent =
         investmentBase > 0 ? (profitabilityGs / investmentBase) * 100 : 0;
+      const utCompraPercent =
+        cat.purchaseAmountGs > 0 ? (profitabilityGs / cat.purchaseAmountGs) * 100 : 0;
 
       allRows.push({
         rowKey: `${batch.id}-${cat.itemId}`,
@@ -500,6 +504,7 @@ export async function getPurchasesReportData(params?: {
         remainingStockCostGs,
         profitabilityGs,
         profitabilityPercent,
+        utCompraPercent,
       });
     });
   }
@@ -542,6 +547,10 @@ export async function getPurchasesReportData(params?: {
   const totalInvestment = totalPurchaseAmountGs + totalExpensesGs;
   const globalProfitabilityPercent =
     totalInvestment > 0 ? (totalProfitabilityGs / totalInvestment) * 100 : 0;
+  const globalUtCompraPercent =
+    totalPurchaseAmountGs > 0
+      ? (totalProfitabilityGs / totalPurchaseAmountGs) * 100
+      : 0;
 
   const providers = Array.from(providerMap.entries())
     .map(([id, legalName]) => ({ id, legalName }))
@@ -569,6 +578,7 @@ export async function getPurchasesReportData(params?: {
       totalRemainingStockCostGs,
       totalProfitabilityGs,
       globalProfitabilityPercent,
+      globalUtCompraPercent,
     },
     providers,
     categories,
